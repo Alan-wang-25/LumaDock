@@ -29,6 +29,7 @@ const (
 	iconTimer       = 5
 	releaseTimer    = 6
 	noticeTimer     = 7
+	barRetryTimer   = 8
 )
 
 type desktop struct {
@@ -43,13 +44,17 @@ type desktop struct {
 	dpi, panelScale                            float64
 	tray                                       win.NOTIFYICONDATA
 	taskbarRestart                             uint32
+	barRetries                                 int
+	lastForeground                             win.HWND
 	savePath                                   string
-	taskbar                                    taskbarSession
+	taskbar                                    taskbarControl
 	barMu, trayMu                              sync.Mutex
 	atBottom, menuOpen, changingBar, composing bool
 	pressPoint                                 image.Point
 	queue                                      chan func()
 	iconJobs                                   chan []application
+	snapshot                                   []appWindow
+	windowChanges                              chan struct{}
 	quitOnce                                   sync.Once
 	stopping, stopped                          chan struct{}
 }
@@ -70,6 +75,10 @@ func main() {
 		fail("无法读取用户数据目录。")
 	}
 	dir = filepath.Join(dir, "LumaDock")
+	if len(os.Args) == 2 && os.Args[1] == "--taskbar-recovery" {
+		recoverTaskbar(dir)
+		return
+	}
 	if os.MkdirAll(dir, 0700) != nil {
 		fail("无法创建微光的用户目录。")
 	}
@@ -89,9 +98,10 @@ func main() {
 	defer windows.CloseHandle(mutex)
 	d := &desktop{
 		savePath: filepath.Join(dir, "settings.json"),
-		taskbar:  taskbarSession{marker: filepath.Join(dir, "taskbar.restore"), read: readTaskbar, write: writeTaskbar},
+		taskbar:  newTaskbarControl(dir),
 		queue:    make(chan func(), 16), iconJobs: make(chan []application, 1),
 		stopping: make(chan struct{}), stopped: make(chan struct{}),
+		windowChanges: make(chan struct{}, 1),
 	}
 	d.prefs = readPrefs(d.savePath)
 	d.icons = builtinIcons()
@@ -105,13 +115,15 @@ func main() {
 	if d.hotkey {
 		defer unregisterHotKey.Call(uintptr(d.hwnd), 1)
 	}
-	win.SetTimer(d.hwnd, visibilityTimer, 500, 0)
+	win.SetTimer(d.hwnd, visibilityTimer, 150, 0)
 	d.install(builtins(), false)
 	d.place()
-	d.visibility()
 	d.scheduleHide()
 	d.changeTaskbar(d.prefs.AutoHideTaskbar)
 	go d.imageWorker()
+	unsubscribe := d.listenWindows()
+	defer unsubscribe()
+	go d.watchWindows()
 	d.scan()
 	var msg win.MSG
 	for win.GetMessage(&msg, 0, 0, 0) > 0 {

@@ -8,11 +8,12 @@ import (
 )
 
 type application struct {
-	ID, Name  string
-	pidl      []byte
-	path      string
-	group     string
-	onTaskbar bool
+	ID, Name            string
+	pidl                []byte
+	path                string
+	group               string
+	onTaskbar           bool
+	modelID, targetPath string
 }
 
 var categories = []string{"全部", "办公", "开发工具", "社交", "浏览器", "工具", "影音", "创意", "其他"}
@@ -39,7 +40,7 @@ func category(name string) string {
 }
 
 func fixed(id string) bool {
-	return id == "files" || id == "launcher" || id == "downloads" || id == "trash"
+	return id == "files" || id == "launcher" || id == "downloads" || id == "trash" || transientID(id)
 }
 
 // 首次成功读取目录时设置默认固定项，用户清空后的空列表和旧版顺序均原样保留。

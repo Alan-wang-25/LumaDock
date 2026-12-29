@@ -2,6 +2,7 @@
 package main
 
 import (
+	"image"
 	"math"
 	"runtime/debug"
 	"unsafe"
@@ -26,18 +27,11 @@ func (d *desktop) place() {
 		return
 	}
 	d.monitor, d.work = screen.RcMonitor, screen.RcWork
-	bottom := d.work.Bottom >= d.monitor.Bottom-8
-	if bottom != d.atBottom {
-		d.atBottom = bottom
-		delay := uint32(500)
-		if bottom {
-			delay = 160
-		}
-		win.SetTimer(d.hwnd, visibilityTimer, delay, 0)
-	}
+	d.atBottom = d.work.Bottom >= d.monitor.Bottom-8
 	d.dpi = max(1, float64(win.GetDpiForWindow(d.hwnd))/96)
 	d.frames.refreshRate()
 	d.redraw()
+	d.visibility()
 }
 
 func (d *desktop) repaintDock() {
@@ -101,6 +95,9 @@ func (d *desktop) invalidate() {
 }
 
 func (d *desktop) show(settings bool) {
+	if settings {
+		d.autostart, d.startupError = readStartup()
+	}
 	win.KillTimer(d.hwnd, releaseTimer)
 	win.KillTimer(d.hwnd, hideTimer)
 	d.panelOpen, d.options, d.collapsed = true, settings, false
@@ -138,17 +135,35 @@ func (d *desktop) dismiss() {
 	d.panel = canvas{}
 	d.resetHover()
 	d.hovered = target{}
-	d.requestIcons()
 	d.repaintDock()
+	d.requestIcons()
 	d.scheduleHide()
+	d.visibility()
 	// 合并快速开关，释放高 DPI 面板的临时内存。
 	win.SetTimer(d.hwnd, releaseTimer, 1200, 0)
 }
 
 func (d *desktop) releaseIdle() {
-	if !d.panelOpen {
+	if !d.panelOpen && len(d.launches) == 0 {
 		go debug.FreeOSMemory()
 	}
+}
+
+func rectOf(r win.RECT) image.Rectangle {
+	return image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom))
+}
+
+// 最大化窗口通常只覆盖工作区，全屏窗口一般覆盖整个显示器。
+func (d *desktop) coversDesktop(hwnd win.HWND) bool {
+	if hwnd == 0 || hwnd == d.hwnd || hwnd == d.popup || hwnd == d.glass.hwnd ||
+		!win.IsWindowVisible(hwnd) || win.IsIconic(hwnd) || shellSurface(windowClassName(hwnd)) {
+		return false
+	}
+	var r win.RECT
+	if !win.GetWindowRect(hwnd, &r) {
+		return false
+	}
+	return coversWorkArea(rectOf(r), rectOf(d.work), int(math.Ceil(3*d.dpi)))
 }
 
 func (d *desktop) visibility() {
@@ -156,26 +171,23 @@ func (d *desktop) visibility() {
 		return
 	}
 	fg := win.GetForegroundWindow()
-	var r win.RECT
-	screen := d.monitor
-	full := fg != 0 && fg != d.hwnd && win.GetWindowRect(fg, &r) &&
-		r.Left <= screen.Left && r.Top <= screen.Top && r.Right >= screen.Right && r.Bottom >= screen.Bottom
-	// 自动隐藏任务栏后，普通最大化窗口的外框也可能覆盖整个显示器。
-	if full && win.IsZoomed(fg) && win.GetWindowLong(fg, win.GWL_STYLE)&win.WS_CAPTION != 0 {
-		full = false
+	// 切换前台时 Windows 可能短暂返回空句柄，沿用原状态，避免底栏闪现。
+	if fg == 0 {
+		return
 	}
-	if full {
-		var buf [128]uint16
-		win.GetClassName(fg, &buf[0], len(buf))
-		switch windows.UTF16ToString(buf[:]) {
-		case "Progman", "WorkerW", "Shell_TrayWnd":
-			full = false
+	full := d.coversDesktop(fg)
+	if !full {
+		if owner := win.GetAncestor(fg, win.GA_ROOTOWNER); owner != fg && owner != 0 {
+			full = d.coversDesktop(owner)
 		}
 	}
-	hide := full || (d.atBottom && taskbarRaised(screen))
+	// 持续隐藏系统任务栏时，即使 Explorer 临时重新显示它，也不撤掉微光的图标和玻璃底板。
+	hide := full || (!d.prefs.AutoHideTaskbar && d.atBottom && taskbarRaised(d.monitor))
 	if hide && win.IsWindowVisible(d.hwnd) {
 		win.ShowWindow(d.hwnd, win.SW_HIDE)
+		d.resetHover()
 	} else if !hide && (!win.IsWindowVisible(d.hwnd) || win.IsIconic(d.hwnd)) {
+		d.repaintDock()
 		win.ShowWindow(d.hwnd, win.SW_SHOWNOACTIVATE)
 	}
 	d.syncGlass()

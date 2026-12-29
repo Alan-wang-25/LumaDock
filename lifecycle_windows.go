@@ -95,7 +95,7 @@ func (d *desktop) quit() {
 					d.barMu.Lock()
 					defer d.barMu.Unlock()
 					// 恢复失败时保留 taskbar.restore，避免弹出阻塞退出流程的对话框。
-					_ = d.taskbar.apply(false)
+					_ = d.taskbar.restore()
 				},
 				func() {
 					d.trayMu.Lock()

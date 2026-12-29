@@ -8,18 +8,19 @@ import (
 )
 
 type iconMotion struct {
-	base        image.Rectangle
-	grow, shift float64
+	base              image.Rectangle
+	grow, shift, lift float64
 }
 
 func (m iconMotion) box() image.Rectangle {
 	extra := int(math.Round(m.grow))
 	left := int(math.Round(m.shift - float64(extra)*.5))
-	return image.Rect(m.base.Min.X+left, m.base.Min.Y-extra, m.base.Max.X+left+extra, m.base.Max.Y)
+	up := int(math.Round(m.lift))
+	return image.Rect(m.base.Min.X+left, m.base.Min.Y-extra-up, m.base.Max.X+left+extra, m.base.Max.Y-up)
 }
 
 type dockMotion struct {
-	items         [maxPins + 4]iconMotion
+	items         [maxDockItems]iconMotion
 	pointer       int
 	last, labelAt time.Time
 	label         string

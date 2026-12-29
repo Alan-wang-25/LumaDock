@@ -3,6 +3,8 @@ package main
 
 import (
 	"image"
+	"math"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -12,6 +14,10 @@ type interfaceState struct {
 	apps                                        map[string]application
 	icons                                       map[string]*image.RGBA
 	pins, suggestions, autoIDs, results         []string
+	activeIDs, minIDs                           []string
+	launches                                    map[string]*launchMotion
+	matcher                                     windowMatcher
+	activity                                    windowActivity
 	query                                       string
 	notice                                      string
 	group, first, selected, offset              int
@@ -22,10 +28,13 @@ type interfaceState struct {
 	dock, panel                                 canvas
 	plate                                       image.Rectangle
 	blurActive                                  bool
+	autostart                                   bool
+	restoreHotkey                               bool
+	startupError                                string
 	size                                        int
 	motion                                      dockMotion
 	backing                                     dockBackground
-	rest                                        [maxPins + 4]dockSprite
+	rest                                        [maxDockItems]dockSprite
 }
 
 func (s *interfaceState) syncPins() {
@@ -36,6 +45,17 @@ func (s *interfaceState) syncPins() {
 		}
 	}
 	s.suggestions = recommendations(s.all, s.prefs)
+	s.matcher = newWindowMatcher(s.all, append(slices.Clone(s.pins), s.suggestions...))
+	// 固定项和自动推荐共用同一套去重规则，不覆盖原始配置。
+	duplicate := func(id string) bool { return s.matcher.dockID(id) != id }
+	s.pins = slices.DeleteFunc(s.pins, duplicate)
+	s.suggestions = slices.DeleteFunc(s.suggestions, duplicate)
+	for id, motion := range s.launches {
+		if primary := s.matcher.dockID(id); primary != id {
+			delete(s.launches, id)
+			s.launches[primary] = motion
+		}
+	}
 	s.filter()
 }
 
@@ -48,14 +68,18 @@ func (s *interfaceState) filter() {
 func (s *interfaceState) dockIDs() []string {
 	ids := append([]string{"files", "launcher"}, s.pins...)
 	ids = append(ids, s.autoIDs...)
-	return append(ids, "downloads", "trash")
+	ids = append(ids, "downloads", "trash")
+	return append(ids, s.minIDs...)
 }
 
 // 以图标尺寸决定间距，两端各留一格间距，组与组之间另留分隔线的位置。
-func naturalWidth(count, size int, grouped bool) int {
+func naturalWidth(count, size int, grouped, minimized bool) int {
 	gap := (size*28 + 50) / 100
 	width := count*(size+gap) + gap + size/3
 	if grouped {
+		width += size / 2
+	}
+	if minimized {
 		width += size / 2
 	}
 	return width
@@ -69,21 +93,31 @@ func (s *interfaceState) fitDock(screen int) int {
 	}
 	limit = max(100, limit)
 	s.size = s.prefs.Size
-	count := len(s.pins) + 4
-	n := 0
+	// 为窗口留出空间，优先收起自动补齐项；极窄屏幕通过「更多」菜单访问剩余窗口。
+	minSlots := max(1, min(maxWindowGroup, limit/(4*s.size)))
+	s.minIDs = windowGroup(s.activity.minimized, minSlots, moreMinimized)
+	count := len(s.pins) + 4 + len(s.minIDs)
+	openSlots := max(2, min(max(maxWindowGroup, maxPins-len(s.pins)), limit*100/(min(36, s.size)*128)-count))
+	var previous [maxDockItems]string
+	oldCount := copy(previous[:], s.autoIDs)
+	s.autoIDs = append(s.autoIDs[:0], windowGroup(s.activeIDs, openSlots, moreRunning)...)
+	minimized := len(s.minIDs) > 0
 	if s.prefs.AutoFill {
-		for n < len(s.suggestions) && n+len(s.pins) < maxPins {
-			if naturalWidth(count+n+1, s.size, true) > limit {
+		for _, id := range s.suggestions {
+			if len(s.autoIDs)+len(s.pins) >= maxPins || naturalWidth(count+len(s.autoIDs)+1, s.size, true, minimized) > limit {
 				break
 			}
-			n++
+			if _, open := s.activity.byID[id]; !open && s.launches[id] == nil {
+				s.autoIDs = append(s.autoIDs, id)
+			}
 		}
 	}
-	s.autoIDs = s.suggestions[:n]
-	for s.size > 1 && naturalWidth(count+n, s.size, n > 0) > limit {
+	retainSlots(s.autoIDs, previous[:oldCount])
+	n := len(s.autoIDs)
+	for s.size > 1 && naturalWidth(count+n, s.size, n > 0, minimized) > limit {
 		s.size--
 	}
-	return naturalWidth(count+n, s.size, n > 0)
+	return naturalWidth(count+n, s.size, n > 0, minimized)
 }
 
 func (s *interfaceState) drawDock(width int, scale float64) {
@@ -92,9 +126,11 @@ func (s *interfaceState) drawDock(width int, scale float64) {
 	bar := s.fitDock(screen)
 	size := s.size
 	w := min(screen, bar+max(76, size+10))
-	h := size*3/2 + 84
+	// 给跳动和放大叠加时的图标及名称留足透明空间，底板在屏幕上的位置不变。
+	h := size*2 + 84
 	if s.collapsed {
 		s.resetHover()
+		clear(s.rest[:])
 		s.plate = image.Rectangle{}
 		c.start(min(160, screen), 17, scale)
 		c.round(c.box(8, 7, min(144, screen-16), 5), 3, fade(rgb(0xffffff), 238))
@@ -116,28 +152,37 @@ func (s *interfaceState) drawDock(width int, scale float64) {
 	s.backing.paint(c, s.plate, s.prefs.Frost, s.blurActive)
 	gap := (size*28 + 50) / 100
 	firstAuto := 2 + len(s.pins)
-	var positions [maxPins + 4]int
+	firstMin := len(ids) - len(s.minIDs)
+	var positions [maxDockItems]int
 	for i := range ids {
 		positions[i] = x + gap + i*(size+gap)
 		if len(s.autoIDs) > 0 && i >= firstAuto {
 			positions[i] += size / 2
 		}
-		if i >= len(ids)-2 {
+		if i >= firstMin-2 {
 			positions[i] += size / 3
+		}
+		if i >= firstMin {
+			positions[i] += size / 2
 		}
 	}
 	labelX := -1
+	labelLift := 0
 	left := x + 1
 	prevRight := 0
 	for i, id := range ids {
 		x = positions[i]
 		item := &s.motion.items[i]
 		item.base = c.box(x, y+13, size, size)
+		item.lift = 0
+		if m := s.launches[id]; m != nil {
+			item.lift = m.height * float64(size) * scale
+		}
 		icon := item.box()
 		if s.motion.label == id {
 			labelX = x + size/2
 		}
-		if id == "downloads" || i == firstAuto && len(s.autoIDs) > 0 {
+		if id == "downloads" || i == firstMin || i == firstAuto && len(s.autoIDs) > 0 {
 			mid := (prevRight + icon.Min.X) / 2
 			line := image.Rect(mid, c.px(y+10), mid+c.px(1), c.px(y+size+18))
 			c.round(line, 0, fade(rgb(0x050507), 175))
@@ -145,19 +190,38 @@ func (s *interfaceState) drawDock(width int, scale float64) {
 		}
 		prevRight = icon.Max.X
 		name := s.apps[id].Name
-		if icon == item.base && s.icons[id] != nil {
-			s.rest[i].paint(c, icon, id, s.icons[id])
+		pic := s.icons[s.iconID(id)]
+		if s.rest[i].source != pic {
+			s.rest[i] = dockSprite{}
+		}
+		if id == moreRunning || id == moreMinimized {
+			c.round(icon, max(2, size/4), rgb(0x50535b))
+			for j := 1; j <= 3; j++ {
+				cx, cy := icon.Min.X+j*icon.Dx()/4, icon.Min.Y+icon.Dy()/2
+				r := max(1, icon.Dx()/16)
+				c.round(image.Rect(cx-r, cy-r, cx+r, cy+r), r, rgb(0xffffff))
+			}
+		} else if (icon == item.base || item.lift > 0) && pic != nil {
+			s.rest[i].paint(c, icon, id, pic, math.Round(item.lift)-item.lift)
 		} else {
-			c.icon(icon, id, name, s.icons[id])
+			c.icon(icon, id, name, pic)
 		}
 		right := (w-bar)/2 + bar - 1
 		if i+1 < len(ids) {
 			right = (x + size + positions[i+1]) / 2
 		}
 		c.bind(c.box(left, y+1, right-left, size+26), "dock", id)
-		if id == "launcher" && s.panelOpen {
-			dot := c.box(x+size/2-2, y+size+18, 5, 5)
-			c.round(dot.Add(image.Pt((icon.Min.X+icon.Max.X-item.base.Min.X-item.base.Max.X)/2, 0)), 3, rgb(0xffffff))
+		if _, running := s.activity.byID[id]; running || id == moreRunning || id == moreMinimized || id == "launcher" && s.panelOpen {
+			ink := rgb(0x060608)
+			if i >= firstMin {
+				ink = rgb(0xffcf26)
+			}
+			side := c.px(min(6, max(4, (size+5)/10)))
+			cx := (icon.Min.X + icon.Max.X - side) / 2
+			cy := c.px(y+size+21) - side/2
+			dot := image.Rect(cx, cy, cx+side, cy+side)
+			c.round(dot.Inset(-max(1, c.px(1))), 5, fade(rgb(0xffffff), 90))
+			c.round(dot, 4, ink)
 		}
 		if s.dragging && s.dropID == id {
 			c.round(c.box(left-1, y+13, 3, size), 1, rgb(0xffffff))
@@ -173,7 +237,13 @@ func (s *interfaceState) drawDock(width int, scale float64) {
 		name := s.apps[s.motion.label].Name
 		tw := min(w-6, 276, utf8.RuneCountInString(name)*13+24)
 		tx := max(3, min(w-tw-3, labelX-tw/2))
-		ty := y - 37
+		for i := range ids {
+			item := s.motion.items[i]
+			if item.lift > 0 && item.base.Max.X > c.px(tx) && item.base.Min.X < c.px(tx+tw) {
+				labelLift = max(labelLift, int(math.Round(item.lift/scale)))
+			}
+		}
+		ty := y - 37 - labelLift
 		if s.prefs.Zoom {
 			ty -= size * 36 / 100
 		}

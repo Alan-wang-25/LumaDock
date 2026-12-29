@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	scaleimg "golang.org/x/image/draw"
+	"golang.org/x/image/math/f64"
 )
 
 //go:embed assets/*.png
@@ -145,12 +146,19 @@ type dockSprite struct {
 	layer  canvas
 }
 
-func (s *dockSprite) paint(c *canvas, r image.Rectangle, id string, pic *image.RGBA) {
-	bounds := image.Rect(0, 0, r.Dx(), r.Dy()+c.px(2))
+func (s *dockSprite) paint(c *canvas, r image.Rectangle, id string, pic *image.RGBA, offsetY float64) {
+	// 上下各一行透明像素，为亚像素平移留出采样边界。
+	bounds := image.Rect(0, -1, r.Dx(), r.Dy()+c.px(2)+1)
 	if s.source != pic || s.layer.scale != c.scale || s.layer.Bounds() != bounds {
 		s.source = pic
 		s.layer = canvas{RGBA: image.NewRGBA(bounds), scale: c.scale}
 		s.layer.icon(r.Sub(r.Min), id, "", pic)
 	}
-	draw.Draw(c.RGBA, bounds.Add(r.Min), s.layer.RGBA, image.Point{}, draw.Over)
+	if offsetY == 0 {
+		draw.Draw(c.RGBA, bounds.Add(r.Min), s.layer.RGBA, bounds.Min, draw.Over)
+		return
+	}
+	// 保留不足一个像素的位移，尤其是跳到最高点和缓慢落地时。
+	move := f64.Aff3{1, 0, float64(r.Min.X), 0, 1, float64(r.Min.Y) + offsetY}
+	scaleimg.ApproxBiLinear.Transform(c.RGBA, move, s.layer.RGBA, bounds, draw.Over, nil)
 }

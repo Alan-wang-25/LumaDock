@@ -15,11 +15,16 @@ type taskbarSession struct {
 }
 
 func (t taskbarSession) apply(enable bool) error {
-	// 只有原本常驻的任务栏需要恢复。异常退出留下的标记可供下次启动使用。
-	_, err := os.Stat(t.marker)
+	// 持久化首次接管前的状态。资源管理器重启后重新应用设置时，不能覆盖最初的选择。
+	data, err := os.ReadFile(t.marker)
 	owned := err == nil
 	if !owned && !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	const visible = "restore-visible\n"
+	const automatic = "restore-auto\n"
+	if owned && string(data) != visible && string(data) != automatic {
+		return errors.New("无法识别原任务栏设置")
 	}
 	if !enable && !owned {
 		return nil
@@ -28,22 +33,25 @@ func (t taskbarSession) apply(enable bool) error {
 	if err != nil {
 		return err
 	}
-	if enable && state&autoHideFlag == 0 {
-		if !owned {
-			if err := os.WriteFile(t.marker, []byte("restore-visible\n"), 0600); err != nil {
-				return err
-			}
+	if !owned {
+		original := visible
+		if state&autoHideFlag != 0 {
+			original = automatic
 		}
-		if err := t.write(state | autoHideFlag); err != nil {
+		if err := os.WriteFile(t.marker, []byte(original), 0600); err != nil {
+			return err
+		}
+	}
+	desired := state &^ autoHideFlag
+	if enable || string(data) == automatic {
+		desired |= autoHideFlag
+	}
+	if state != desired {
+		if err := t.write(desired); err != nil {
 			return err
 		}
 	}
 	if !enable {
-		if state&autoHideFlag != 0 {
-			if err := t.write(state &^ autoHideFlag); err != nil {
-				return err
-			}
-		}
 		return os.Remove(t.marker)
 	}
 	return nil

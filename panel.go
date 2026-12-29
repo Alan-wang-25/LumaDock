@@ -104,6 +104,7 @@ func (s *interfaceState) drawPanel(scale float64) {
 func (s *interfaceState) drawOptions(p palette) {
 	c := &s.panel
 	c.text(c.box(30, 6, 500, 48), "微光 · 偏好设置", 21, p.ink, true)
+	c.text(c.box(201, 8, 120, 46), "v0.2.4", 13, p.dim, true)
 	button := func(x, y, w int, action, name string, col color.RGBA) {
 		r := c.box(x, y, w, 36)
 		fill := p.chip
@@ -136,6 +137,17 @@ func (s *interfaceState) drawOptions(p palette) {
 			glassHint = "已请求 Windows 背景模糊，图标和文字保持清晰。"
 		}
 	}
+	startupHint := "登录当前 Windows 账户时自动启动微光。"
+	taskbarHint := "隐藏所有屏幕的任务栏和托盘。移到边缘不会唤出，退出微光时恢复。"
+	if s.prefs.AutoHideTaskbar {
+		taskbarHint = "可在此关闭，或右击 Dock 选择「恢复原任务栏设置」。退出时自动恢复。"
+		if s.restoreHotkey {
+			taskbarHint = "按 Ctrl + Alt + Shift + T 恢复系统任务栏和托盘，或在此关闭。"
+		}
+	}
+	if s.startupError != "" {
+		startupHint = s.startupError
+	}
 	for i, item := range []struct {
 		key, title, hint string
 		checked          bool
@@ -143,22 +155,23 @@ func (s *interfaceState) drawOptions(p palette) {
 		{"fill", "自动补齐应用", "优先显示任务栏中可识别的应用，再补入本机常用软件。应用较少时底板会缩短。", s.prefs.AutoFill},
 		{"frost", "磨砂玻璃", glassHint, s.prefs.Frost},
 		{"zoom", "悬停放大", "图标随鼠标位置平滑放大，移开时逐渐回落。稍作停留可查看应用名。", s.prefs.Zoom},
-		{"taskbar", "自动隐藏系统任务栏", "影响所有屏幕。移到屏幕边缘可唤出，退出微光时恢复原设置。", s.prefs.AutoHideTaskbar},
+		{"taskbar", "持续隐藏系统任务栏", taskbarHint, s.prefs.AutoHideTaskbar},
 		{"auto", "自动隐藏 Dock", "离开 Dock 后收起，移到屏幕下方的短横线可唤出。", s.prefs.AutoHide},
+		{"startup", "开机自启动", startupHint, s.autostart},
 		{"dark", "深色应用面板", "切换启动器和偏好设置的外观。", s.prefs.Dark},
 	} {
-		y := 161 + 51*i
+		y := 159 + 44*i
 		c.round(c.box(56, y, 732, 1), 0, p.line)
-		c.text(c.box(56, y+3, 620, 24), item.title, 16, p.ink, true)
-		c.text(c.box(56, y+26, 626, 21), item.hint, 13, p.dim, true)
+		c.text(c.box(56, y+1, 620, 23), item.title, 16, p.ink, true)
+		c.text(c.box(56, y+23, 650, 19), item.hint, 13, p.dim, true)
 		x, bg := 744, rgb(0xa9adb9)
 		if item.checked {
 			x += 18
 			bg = rgb(0x237df4)
 		}
-		c.round(c.box(741, y+12, 46, 28), 14, bg)
-		c.round(c.box(x, y+15, 22, 22), 11, rgb(0xffffff))
-		c.bind(c.box(56, y, 732, 51), item.key, "")
+		c.round(c.box(741, y+8, 46, 28), 14, bg)
+		c.round(c.box(x, y+11, 22, 22), 11, rgb(0xffffff))
+		c.bind(c.box(56, y, 732, 44), item.key, "")
 	}
 	c.round(c.box(56, 467, 732, 1), 0, p.line)
 	hotkey := "Ctrl + Alt + 空格"

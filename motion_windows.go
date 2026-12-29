@@ -1,4 +1,4 @@
-// 按主屏刷新率合并鼠标移动消息，每次只排队一帧，动画静止后不再唤醒窗口。
+// 悬停与启动跳动共享主屏刷新节奏，每次只排队一帧，动画静止后不再唤醒窗口。
 package main
 
 import (
@@ -28,7 +28,13 @@ func (f *hoverClock) refreshRate() {
 
 func (d *desktop) moveDock(hit target, x int) {
 	now := time.Now()
-	if !d.pointDock(hit, x, now) || !d.frames.deadline.IsZero() {
+	if d.pointDock(hit, x, now) {
+		d.startFrames(now)
+	}
+}
+
+func (d *desktop) startFrames(now time.Time) {
+	if !d.frames.deadline.IsZero() {
 		return
 	}
 	if d.frames.period == 0 {
@@ -59,12 +65,23 @@ func (d *desktop) hoverFrame() {
 	if f.deadline.IsZero() || d.closing() {
 		return
 	}
-	dirty, more := d.advanceHover(time.Now())
-	if dirty {
+	now := time.Now()
+	dirty, more := d.advanceHover(now)
+	moved, finished := d.advanceLaunches(now)
+	visible := win.IsWindowVisible(d.hwnd)
+	if (dirty || moved) && (visible || finished) {
 		d.repaintDock()
 	}
-	if !more {
+	if finished {
+		d.requestIcons()
+		d.scheduleHide()
+	}
+	if !more && len(d.launches) == 0 {
 		f.deadline = time.Time{}
+		return
+	}
+	if !visible {
+		d.scheduleFrame(now.Add(150 * time.Millisecond))
 		return
 	}
 	next := f.deadline.Add(f.period)

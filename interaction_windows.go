@@ -12,6 +12,35 @@ import (
 
 var appendMenu = user32.NewProc("AppendMenuW")
 
+func (d *desktop) openItem(t target) {
+	if t.action == "dock" {
+		if w, ok := d.activity.byID[t.id]; ok {
+			if !w.minimized {
+				d.switchWindow(w)
+				return
+			}
+			// 两侧按相同顺序跳过刚关闭的窗口。只有右侧入口要求窗口此刻仍处于最小化状态。
+			group, onlyMinimized := d.activity.minGroups[t.id]
+			if !onlyMinimized {
+				group = d.activity.minGroups[minimizedID(t.id)]
+			}
+			for _, candidate := range group {
+				if liveWindow(candidate) && (!onlyMinimized || win.IsIconic(win.HWND(candidate.handle))) {
+					d.switchWindow(candidate)
+					return
+				}
+			}
+			d.signalWindows()
+			return
+		}
+		if t.id == moreRunning || t.id == moreMinimized {
+			d.contextMenu(t)
+			return
+		}
+	}
+	d.launch(t.id)
+}
+
 func (d *desktop) contextMenu(t target) {
 	menu := win.CreatePopupMenu()
 	if menu == 0 {
@@ -19,26 +48,83 @@ func (d *desktop) contextMenu(t target) {
 	}
 	defer win.DestroyMenu(menu)
 	var actions []func()
-	add := func(name string, action func()) {
+	addItem := func(name string, flags uintptr, action func()) {
 		actions = append(actions, action)
-		appendMenu.Call(uintptr(menu), win.MF_STRING, uintptr(len(actions)), uintptr(unsafe.Pointer(wide(name))))
+		appendMenu.Call(uintptr(menu), win.MF_STRING|flags, uintptr(len(actions)), uintptr(unsafe.Pointer(wide(name))))
 	}
-	if t.action == "grid" || t.action == "dock" {
-		add("打开", func() { d.launch(t.id) })
+	add := func(name string, action func()) { addItem(name, 0, action) }
+	// 打开原生菜单前记录前台窗口，此后菜单会临时获得焦点。
+	foreground := win.GetForegroundWindow()
+	if foreground == d.popup || foreground == d.hwnd {
+		foreground = d.lastForeground
+	}
+	if root := win.GetAncestor(foreground, win.GA_ROOTOWNER); root != 0 && win.IsWindowVisible(root) {
+		foreground = root
+	}
+	addWindows := func(id string, group []appWindow, prefix bool) {
+		appName := d.apps[d.iconID(id)].Name
+		for _, item := range windowChoices(appName, group, uintptr(foreground)) {
+			flags := uintptr(0)
+			if item.checked {
+				flags = win.MF_CHECKED
+			}
+			name := item.name
+			if prefix {
+				name = menuText(appName) + "  ·  " + name
+			}
+			addItem(name, flags, func() { d.switchWindow(item.window) })
+		}
+	}
+	if ids := d.overflow(t.id); len(ids) > 0 {
+		for _, id := range ids {
+			group := d.menuWindows(id)
+			switch {
+			case len(group) > 1 || t.id == moreMinimized && len(group) == 1:
+				addWindows(id, group, true)
+			case len(group) == 1:
+				add(menuText(d.apps[id].Name), func() { d.switchWindow(group[0]) })
+			case d.launches[id] != nil:
+				addItem(menuText(d.apps[id].Name)+"（启动中）", win.MF_GRAYED, nil)
+			}
+		}
+		if len(actions) == 0 {
+			d.signalWindows()
+			return
+		}
+		appendMenu.Call(uintptr(menu), win.MF_SEPARATOR, 0, 0)
+	} else if t.action == "grid" || t.action == "dock" {
+		group := d.menuWindows(t.id)
+		if len(group) == 0 && d.activity.minGroups[t.id] != nil {
+			d.signalWindows()
+			return
+		}
+		if len(group) > 0 {
+			addWindows(t.id, group, false)
+			appendMenu.Call(uintptr(menu), win.MF_SEPARATOR, 0, 0)
+		}
+		if len(group) == 0 || t.action == "grid" {
+			add("打开", func() { d.openItem(t) })
+		}
 		if !fixed(t.id) {
 			pinned := slices.Contains(d.pins, t.id)
 			if !pinned {
 				add("固定到 Dock", func() { d.pin(t.id, "", false) })
 			}
-			if pinned || slices.Contains(d.autoIDs, t.id) {
+			if _, running := d.activity.byID[t.id]; running && pinned {
+				add("取消固定（关闭后隐藏）", func() { d.pin(t.id, "", true) })
+			} else if running && slices.Contains(d.suggestions, t.id) {
+				add("关闭后不再推荐", func() { d.pin(t.id, "", true) })
+			} else if !running && (pinned || slices.Contains(d.autoIDs, t.id)) {
 				add("从 Dock 移除", func() { d.pin(t.id, "", true) })
 			}
 		}
-		appendMenu.Call(uintptr(menu), win.MF_SEPARATOR, 0, 0)
+		if len(group) == 0 || t.action == "grid" || !fixed(t.id) {
+			appendMenu.Call(uintptr(menu), win.MF_SEPARATOR, 0, 0)
+		}
 	} else {
 		add("应用程序", func() { d.show(false) })
 	}
-	name := "自动隐藏系统任务栏"
+	name := "持续隐藏系统任务栏"
 	if d.prefs.AutoHideTaskbar {
 		name = "恢复原任务栏设置"
 	}
@@ -56,7 +142,8 @@ func (d *desktop) contextMenu(t target) {
 	choice := win.TrackPopupMenu(menu, win.TPM_RETURNCMD|win.TPM_RIGHTBUTTON|win.TPM_NONOTIFY, cursor.X, cursor.Y, 0, owner, nil)
 	win.PostMessage(owner, win.WM_NULL, 0, 0)
 	d.menuOpen = false
-	if choice > 0 && int(choice) <= len(actions) {
+	d.signalWindows()
+	if choice > 0 && int(choice) <= len(actions) && actions[choice-1] != nil {
 		actions[choice-1]()
 	}
 	d.scheduleHide()
@@ -72,7 +159,7 @@ func (d *desktop) beforePoint() string {
 	}
 	for _, t := range d.dock.targets {
 		// 拖到自动区时，插入标记停在固定区末尾。
-		if len(d.autoIDs) > 0 && t.id == d.autoIDs[0] {
+		if t.id == "downloads" || len(d.autoIDs) > 0 && t.id == d.autoIDs[0] {
 			return t.id
 		}
 		if !fixed(t.id) && p.X < (t.box.Min.X+t.box.Max.X)/2 {
@@ -178,7 +265,7 @@ func (d *desktop) pointer(hwnd win.HWND, msg uint32, l uintptr) {
 func (d *desktop) click(t target) {
 	switch t.action {
 	case "grid", "dock":
-		d.launch(t.id)
+		d.openItem(t)
 		return
 	case "options":
 		d.show(true)
@@ -219,6 +306,9 @@ func (d *desktop) click(t target) {
 		d.prefs.AutoFill = !d.prefs.AutoFill
 	case "auto":
 		d.prefs.AutoHide = !d.prefs.AutoHide
+	case "startup":
+		d.changeStartup()
+		return
 	case "dark":
 		d.prefs.Dark = !d.prefs.Dark
 	case "larger":

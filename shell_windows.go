@@ -28,6 +28,9 @@ var (
 	idListSize = shell.NewProc("ILGetSize")
 	executeEx  = shell.NewProc("ShellExecuteExW")
 	iidItem    = guid("{43826D1E-E718-42EE-BC55-A1E261C37BFE}")
+	iidItem2   = guid("{7E9FB0D3-919F-4307-AB2E-9B1860310C93}")
+	appIDKey   = propertyKey{guid("{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}"), 5}
+	linkKey    = propertyKey{guid("{B9B4B3FC-2B51-4A42-B5D8-324146AFCF25}"), 2}
 	bhidEnum   = guid("{94F60519-2850-4924-AA5A-D15E84868039}")
 	iidEnum    = guid("{70629033-E363-4A28-A567-0DB78006E6D7}")
 	iidImage   = guid("{BCC18B79-BA16-442F-80C4-8A59C30C463B}")
@@ -63,6 +66,33 @@ func (s *shellObject) name(kind uintptr) string {
 	return windows.UTF16PtrToString(p)
 }
 
+type propertyKey struct {
+	format windows.GUID
+	id     uint32
+}
+
+type shellItem2 struct{ methods *[18]uintptr }
+
+// IShellItem2.GetString 只用于识别运行中的应用，不改变原有快捷方式的启动方式和固定项 ID。
+func (s *shellObject) identity() (model, path string) {
+	var item *shellItem2
+	hr, _, _ := syscall.SyscallN(s.methods[0], uintptr(unsafe.Pointer(s)), uintptr(unsafe.Pointer(&iidItem2)), uintptr(unsafe.Pointer(&item)))
+	if int32(hr) < 0 || item == nil {
+		return "", ""
+	}
+	defer syscall.SyscallN(item.methods[2], uintptr(unsafe.Pointer(item)))
+	get := func(key *propertyKey) string {
+		var p *uint16
+		hr, _, _ := syscall.SyscallN(item.methods[17], uintptr(unsafe.Pointer(item)), uintptr(unsafe.Pointer(key)), uintptr(unsafe.Pointer(&p)))
+		if int32(hr) < 0 || p == nil {
+			return ""
+		}
+		defer windows.CoTaskMemFree(unsafe.Pointer(p))
+		return windows.UTF16PtrToString(p)
+	}
+	return get(&appIDKey), get(&linkKey)
+}
+
 // 复制绝对 PIDL 后即可在界面线程启动，不跨线程传递 COM 接口。
 func (s *shellObject) pidl() []byte {
 	var p *byte
@@ -79,11 +109,15 @@ func (s *shellObject) pidl() []byte {
 }
 
 func (a application) icon() *image.RGBA {
-	if len(a.pidl) == 0 {
+	var s *shellObject
+	var result uintptr
+	if len(a.pidl) > 0 {
+		result, _, _ = idListItem.Call(uintptr(unsafe.Pointer(&a.pidl[0])), uintptr(unsafe.Pointer(&iidItem)), uintptr(unsafe.Pointer(&s)))
+	} else if filepath.IsAbs(a.targetPath) && strings.EqualFold(filepath.Ext(a.targetPath), ".exe") && !strings.HasPrefix(a.targetPath, `\\`) {
+		result, _, _ = parseItem.Call(uintptr(unsafe.Pointer(wide(a.targetPath))), 0, uintptr(unsafe.Pointer(&iidItem)), uintptr(unsafe.Pointer(&s)))
+	} else {
 		return nil
 	}
-	var s *shellObject
-	result, _, _ := idListItem.Call(uintptr(unsafe.Pointer(&a.pidl[0])), uintptr(unsafe.Pointer(&iidItem)), uintptr(unsafe.Pointer(&s)))
 	if int32(result) < 0 || s == nil {
 		return nil
 	}
@@ -139,16 +173,22 @@ type executeInfo struct {
 	Icon, Process                     uintptr
 }
 
-func (app application) launch(owner win.HWND) bool {
+func (app application) launch(owner win.HWND) (uint32, bool) {
 	if len(app.pidl) == 0 {
-		return app.path != "" && windows.ShellExecute(windows.Handle(owner), nil, wide(app.path), nil, nil, win.SW_SHOWNORMAL) == nil
+		return 0, app.path != "" && windows.ShellExecute(windows.Handle(owner), nil, wide(app.path), nil, nil, win.SW_SHOWNORMAL) == nil
 	}
-	// 工作线程没有消息循环，用 SEE_MASK_NOASYNC 等 Shell 完成启动交接。
-	ex := executeInfo{Mask: 0xC | 0x100, Owner: owner, IDList: &app.pidl[0], Show: win.SW_SHOWNORMAL}
+	// SEE_MASK_NOASYNC 等待交接，SEE_MASK_NOCLOSEPROCESS 在 Shell 可提供时获取新进程 ID。
+	ex := executeInfo{Mask: 0xC | 0x100 | 0x40, Owner: owner, IDList: &app.pidl[0], Show: win.SW_SHOWNORMAL}
 	ex.Size = uint32(unsafe.Sizeof(ex))
 	ok, _, _ := executeEx.Call(uintptr(unsafe.Pointer(&ex)))
 	runtime.KeepAlive(app)
-	return ok != 0
+	if ok != 0 && ex.Process != 0 {
+		handle := windows.Handle(ex.Process)
+		defer windows.CloseHandle(handle)
+		pid, _ := windows.GetProcessId(handle)
+		return pid, true
+	}
+	return 0, ok != 0
 }
 
 func builtins() []application {
@@ -251,7 +291,14 @@ func scanApps() []application {
 			item.release()
 			return
 		}
-		apps = append(apps, application{ID: id, Name: name, pidl: pidl})
+		model, path := item.identity()
+		if model == "" && strings.Contains(key, "!") {
+			model = filepath.Base(key)
+		}
+		if path == "" && strings.EqualFold(filepath.Ext(key), ".exe") {
+			path = key
+		}
+		apps = append(apps, application{ID: id, Name: name, pidl: pidl, modelID: model, targetPath: path})
 		seen[id] = true
 		item.release()
 	}

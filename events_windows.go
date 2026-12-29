@@ -18,23 +18,28 @@ func (d *desktop) notify(message string) {
 
 func (d *desktop) scheduleHide() {
 	win.KillTimer(d.hwnd, hideTimer)
-	if d.prefs.AutoHide && !d.panelOpen && !d.menuOpen && !d.dragging && d.notice == "" {
+	if d.prefs.AutoHide && !d.panelOpen && !d.menuOpen && !d.dragging && d.notice == "" && len(d.launches) == 0 {
 		win.SetTimer(d.hwnd, hideTimer, 900, 0)
 	}
 }
 func (d *desktop) timer(id uintptr) {
 	switch id {
 	case visibilityTimer:
+		d.keepTaskbarsHidden(0)
 		d.visibility()
 		return
 	case relayoutTimer:
 		d.place()
+	case barRetryTimer:
+		if d.prefs.AutoHideTaskbar {
+			d.changeTaskbar(true)
+		}
 	case iconTimer:
 		d.requestIcons()
 	case releaseTimer:
 		d.releaseIdle()
 	case hideTimer:
-		if d.prefs.AutoHide && !d.panelOpen && !d.menuOpen && !d.dragging && d.hovered.action != "dock" {
+		if d.prefs.AutoHide && !d.panelOpen && !d.menuOpen && !d.dragging && d.hovered.action != "dock" && len(d.launches) == 0 {
 			d.collapsed = true
 			d.repaintDock()
 		}
@@ -71,9 +76,17 @@ func (d *desktop) dockProc(h win.HWND, msg uint32, w, l uintptr) uintptr {
 	case d.taskbarRestart:
 		if d.tray.HWnd != 0 {
 			d.addTray()
+			if d.prefs.AutoHideTaskbar {
+				d.barRetries = 0
+				d.changeTaskbar(true)
+			}
 			win.PostMessage(h, wmPlace, 0, 0)
 		}
 	case wmOpen, win.WM_HOTKEY:
+		if msg == win.WM_HOTKEY && w == restoreBarKey {
+			d.changeTaskbar(false)
+			return 0
+		}
 		d.toggle()
 		return 0
 	case win.WM_TIMER:

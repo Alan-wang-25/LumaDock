@@ -1,4 +1,4 @@
-// 通过 Windows Shell 调整系统任务栏的自动隐藏选项，并验证实际生效状态。
+// 让系统释放任务栏工作区，并协调持续隐藏、恢复快捷键和退出清理。
 package main
 
 import (
@@ -57,7 +57,7 @@ func writeTaskbar(state uintptr) error {
 	return errors.New("系统未应用任务栏设置")
 }
 
-// 自动隐藏时检查底部边缘的实际窗口。任务栏弹出后，Dock 暂时让出点击区域。
+// 仅在微光没有接管任务栏时，为 Windows 自己弹出的任务栏让位。
 // 两个 32 位坐标在 Windows x64 和 ARM64 上作为一个 64 位 POINT 按值传递。
 func taskbarRaised(screen win.RECT) bool {
 	point := uint64(uint32(screen.Left+8)) | uint64(uint32(screen.Bottom-10))<<32
@@ -71,29 +71,53 @@ func taskbarRaised(screen win.RECT) bool {
 	return windows.UTF16ToString(class[:]) == "Shell_TrayWnd"
 }
 
+const restoreBarKey = 3
+
 // 不在窗口线程上等待 Explorer。与退出清理串行，防止程序退出后再次隐藏任务栏。
 func (d *desktop) changeTaskbar(enable bool) {
-	if d.changingBar {
+	if d.changingBar || d.closing() {
 		return
 	}
+	win.KillTimer(d.hwnd, barRetryTimer)
 	d.changingBar = true
 	go func() {
 		d.barMu.Lock()
-		defer d.barMu.Unlock()
 		if d.closing() {
+			d.barMu.Unlock()
 			return
 		}
-		err := d.taskbar.apply(enable)
-		if err != nil && enable {
-			_ = d.taskbar.apply(false)
+		var err error
+		if enable {
+			err = d.taskbar.enable()
+			if err != nil {
+				_ = d.taskbar.restore()
+			}
+		} else {
+			err = d.taskbar.restore()
 		}
+		d.barMu.Unlock()
 		d.post(func() {
 			d.changingBar = false
+			// 登录或重启 Explorer 时，任务栏窗口可能还未创建。仅重试用户曾开启的隐藏选项。
+			if err != nil && enable && d.prefs.AutoHideTaskbar && d.barRetries < 3 {
+				d.barRetries++
+				win.SetTimer(d.hwnd, barRetryTimer, uint32(1000*d.barRetries), 0)
+				return
+			}
+			d.barRetries = 0
 			if err != nil {
-				d.notify("未能更改系统任务栏，请检查 Windows 设置")
-			} else if d.prefs.AutoHideTaskbar != enable {
+				d.notify("系统任务栏未响应，请稍后重试")
+			}
+			if (err == nil || !enable) && d.prefs.AutoHideTaskbar != enable {
 				d.prefs.AutoHideTaskbar = enable
 				d.save()
+			}
+			if enable && err == nil && !d.restoreHotkey {
+				ok, _, _ := registerHotKey.Call(uintptr(d.hwnd), restoreBarKey, 0x4007, 'T')
+				d.restoreHotkey = ok != 0
+			} else if !enable && d.restoreHotkey {
+				unregisterHotKey.Call(uintptr(d.hwnd), restoreBarKey)
+				d.restoreHotkey = false
 			}
 			d.place()
 			win.SetTimer(d.hwnd, relayoutTimer, 450, 0)

@@ -5,6 +5,7 @@ import (
 	"image"
 	"runtime"
 	"slices"
+	"time"
 
 	"github.com/lxn/win"
 )
@@ -16,6 +17,7 @@ func (d *desktop) install(apps []application, loaded bool) {
 	if d.setCatalog(apps, loaded) {
 		d.save()
 	}
+	d.setWindows(d.snapshot)
 }
 
 func (d *desktop) scan() {
@@ -80,8 +82,9 @@ func (d *desktop) imageWorker() {
 			jobs = jobs[n:]
 			d.post(func() {
 				dockChanged := false
+				ids := d.dockIconIDs()
 				for id, pic := range batch {
-					onDock := slices.Contains(d.pins, id) || slices.Contains(d.autoIDs, id)
+					onDock := slices.Contains(ids, id)
 					if onDock || slices.Contains(d.visible(), id) {
 						d.icons[id] = pic
 						dockChanged = dockChanged || onDock
@@ -99,8 +102,11 @@ func (d *desktop) imageWorker() {
 func (d *desktop) requestIcons() {
 	var jobs []application
 	needed := make(map[string]bool)
-	for _, ids := range [][]string{d.pins, d.autoIDs, d.visible()} {
+	for _, ids := range [][]string{d.dockIconIDs(), d.visible()} {
 		for _, id := range ids {
+			if id == moreRunning || id == moreMinimized {
+				continue
+			}
 			if _, ok := d.icons[id]; !ok && !needed[id] {
 				jobs = append(jobs, d.apps[id])
 			}
@@ -108,7 +114,7 @@ func (d *desktop) requestIcons() {
 		}
 	}
 	for id := range d.icons {
-		if !needed[id] && !fixed(id) && id != "settings" {
+		if !needed[id] && (!fixed(id) || transientID(id)) && id != "settings" {
 			delete(d.icons, id)
 		}
 	}
@@ -135,11 +141,15 @@ func (d *desktop) pin(id, before string, remove bool) {
 		return
 	}
 	d.syncPins()
+	d.setWindows(d.snapshot)
 	d.save()
 	d.redraw()
 }
 
 func (d *desktop) launch(id string) {
+	if transientID(id) {
+		return
+	}
 	if id == "launcher" {
 		d.toggle()
 		return
@@ -148,7 +158,21 @@ func (d *desktop) launch(id string) {
 	if !ok {
 		return
 	}
+	// 从应用面板打开其他等价快捷方式时，仍使用原启动目标，动画和状态共用固定入口。
+	id = d.matcher.dockID(id)
+	now := time.Now()
+	if current := d.launches[id]; current != nil && now.Sub(current.started) < 750*time.Millisecond {
+		return
+	}
+	launch := d.beginLaunch(id, now)
 	d.dismiss()
+	if launch != nil {
+		win.KillTimer(d.hwnd, hideTimer)
+		d.collapsed = false
+		d.repaintDock()
+		d.requestIcons()
+		d.startFrames(now)
+	}
 	// Shell 扩展可能等待资源管理器，不在窗口线程上调用。
 	go func() {
 		runtime.LockOSThread()
@@ -156,9 +180,28 @@ func (d *desktop) launch(id string) {
 		if int32(win.CoInitializeEx(nil, win.COINIT_APARTMENTTHREADED)) >= 0 {
 			defer win.CoUninitialize()
 		}
-		if !app.launch(0) {
-			d.post(func() { d.notify("无法打开应用，请刷新列表") })
-		}
+		pid, ok := app.launch(0)
+		d.post(func() {
+			if launch != nil && d.launches[d.matcher.dockID(id)] != launch {
+				return
+			}
+			if !ok {
+				if launch != nil {
+					launch.ready = true
+				}
+				d.notify("无法打开应用，请刷新列表")
+				return
+			}
+			if launch != nil && pid != 0 {
+				launch.pid = pid
+				// 有的程序会在 Shell 返回前显示窗口，此时已有快照也要重新匹配。
+				d.confirmLaunchFocus(win.GetForegroundWindow())
+				d.setWindows(d.snapshot)
+				d.repaintDock()
+				d.requestIcons()
+			}
+			d.signalWindows()
+		})
 	}()
 }
 
