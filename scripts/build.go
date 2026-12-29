@@ -1,4 +1,4 @@
-// 从项目根目录执行 go run ./scripts，交叉编译两个 Windows 版本并打包说明与许可文件。
+// 从项目根目录执行 go run ./scripts，交叉编译两个 Windows 版本并打包中英文说明与许可文件。
 package main
 
 import (
@@ -43,17 +43,21 @@ func build(arch, name string) error {
 	}
 	defer out.Close()
 	z := zip.NewWriter(out)
-	for _, path := range []string{base + ".exe", "docs/使用说明.md", "LICENSE", "docs/ThirdPartyNotices.txt"} {
+	for _, path := range []string{base + ".exe", "docs/使用说明.md", "docs/UserGuide.en.md", "LICENSE", "docs/ThirdPartyNotices.txt"} {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
 		filename := filepath.Base(path)
-		if filename == "LICENSE" {
+		switch filename {
+		case "LICENSE":
 			filename = "LICENSE.txt"
-		}
-		if filename == "使用说明.md" {
+		case "使用说明.md":
 			filename = "README.txt"
+		case "UserGuide.en.md":
+			filename = "README.en.txt"
+		}
+		if filepath.Ext(path) == ".md" {
 			text := strings.ReplaceAll(string(data), "\r\n", "\n")
 			data = []byte("\ufeff" + strings.ReplaceAll(text, "\n", "\r\n"))
 		}
