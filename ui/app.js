@@ -1,4 +1,4 @@
-// 管理应用搜索、分类、固定与悬浮栏交互。
+// 管理预览中的应用搜索、分类、固定、Dock 背景选择与悬停交互。
 
 'use strict'
 
@@ -216,7 +216,7 @@ function redraw() {
   }))
   dock.style.width = length(suggested.length,size)+'px'
   dock.style.paddingInline = Math.max(0,gap-1)+'px'
-  dock.classList.toggle('frost',prefs.Frost)
+  dock.dataset.background = prefs.Background
   root.style.setProperty('--size',size + 'px')
   columns = Math.max(2,Math.min(7,Math.floor((innerWidth - 56)/98)))
   root.style.setProperty('--columns',columns)
@@ -475,10 +475,10 @@ $('width').oninput = () => {
   redraw()
 }
 $('width').onchange = save
-$('frost').onchange = () => {
-  prefs.Frost = $('frost').checked
+$('background').onchange = event => {
+  prefs.Background = event.target.value
+  dock.dataset.background = prefs.Background
   save()
-  redraw()
 }
 $('autoFill').onchange = () => {
   prefs.AutoFill = $('autoFill').checked
@@ -542,7 +542,11 @@ window.lumaReceive = (event,data) => {
       $('zoom').checked = prefs.Zoom
       $('width').value = prefs.DockWidth
       $('widthLabel').textContent = prefs.DockWidth + '%'
-      $('frost').checked = prefs.Frost
+      const choices = Array.from($('background').querySelectorAll('input'))
+      const background = choices.find(input=>input.value===prefs.Background)
+        || choices.find(input=>input.value===(prefs.Frost===false ? 'gray' : 'glass'))
+      background.checked = true
+      prefs.Background = background.value
       $('autoHide').checked = prefs.AutoHide
       $('autoHideTaskbar').checked = Boolean(prefs.AutoHideTaskbar)
       $('dark').checked = prefs.Dark

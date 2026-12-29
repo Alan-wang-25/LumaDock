@@ -28,14 +28,18 @@ Windows may show an unknown publisher warning because the binaries are unsigned.
 | App icon | Click | Right-click |
 | --- | --- | --- |
 | No dot | Launch the app. Its icon bounces while the window opens. | Manage pins or suggestions. |
-| Black dot | Return to a visible window, or restore the most recently minimized one if all are minimized. | Choose from all windows for this app. |
+| Black dot (white on a black background) | Return to a visible window, or restore the most recently minimized one if all are minimized. | Choose from all windows for this app. |
 | Yellow dot on the right | Restore the most recently minimized window. | Choose from minimized windows only. |
 
-Apps opened from the desktop or Start menu also appear in the dock. If you minimize three browser windows, the browser keeps its black dot and gets one yellow-dot icon to the right of the Recycle Bin. Right-click that icon to pick a window by title.
+Apps opened from the desktop or Start menu also appear in the dock. If you minimize three browser windows, the browser keeps its dot and gets one yellow-dot icon to the right of the Recycle Bin. Right-click that icon to pick a window by title.
 
 ## Customize your desktop
 
-Right-click the dock and choose **偏好设置** (Preferences) to change icon size, maximum width, hover magnification, background blur and auto-hide.
+Right-click any dock icon and open **偏好设置 → Dock 背景** (Preferences → Dock background). Choose **Frosted glass, Transparent, White, Black or Classic gray**. Your choice takes effect immediately and is saved automatically. Transparent hides the background, border and dividers. Classic gray keeps the look of the previous version with blur turned off.
+
+![Five dock backgrounds on the same wallpaper](./dock-backgrounds.png)
+
+Preferences also lets you adjust icon size, maximum width, hover magnification and auto-hide.
 
 - **Suggestions** use taskbar shortcuts and installed apps. Open the launcher and press **F5** after installing a new app.
 - **Start at sign-in** is optional. Enable **开机自启动** to launch LumaDock when you sign in to Windows.

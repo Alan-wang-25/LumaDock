@@ -41,16 +41,20 @@ const demoList = demo.map(([Name,src],i)=>{
   return {ID,Name}
 })
 iconSet.launcher = '../assets/luma.svg'
-const demoPrefs = {Size:58,DockWidth:92,AutoFill:true,Excluded:[],Frost:true,Zoom:true,Dark:false,AutoHide:false,
+const demoPrefs = {Size:58,DockWidth:92,AutoFill:true,Excluded:[],Background:'glass',Zoom:true,Dark:false,AutoHide:false,
   Pins:['d0','d21','d15','d3','settings','d2','d6','d9']}
 window.demoHost = function (event,data) {
   const show = window.lumaReceive
   const list = [...demoBase,...demoList]
   switch (event) {
     case 'ready':
+      try { demoPrefs.Background = localStorage.getItem('lumadock.preview.background') || 'glass' } catch {}
       show('init',{prefs:demoPrefs,base:demoBase,hotkey:true})
       show('catalog',list)
       show('toggle')
+      break
+    case 'save':
+      try { localStorage.setItem('lumadock.preview.background',data.prefs.Background) } catch {}
       break
     case 'scan': show('catalog',list); show('notice','预览列表已刷新'); break
     case 'taskbar': show('taskbar',{enabled:data.enabled,message:'预览模式 · 不会更改系统任务栏'}); break

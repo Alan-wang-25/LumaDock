@@ -1,4 +1,4 @@
-// 管理本地偏好、固定项顺序和图标尺寸，避免写入未完成的配置。
+// 管理本地偏好与 Dock 背景，兼容旧版磨砂开关并原子保存配置。
 package main
 
 import (
@@ -10,13 +10,43 @@ import (
 
 const maxPins = 32
 
+type dockStyle string
+
+const (
+	styleGlass dockStyle = "glass"
+	styleClear dockStyle = "transparent"
+	styleWhite dockStyle = "white"
+	styleBlack dockStyle = "black"
+	styleGray  dockStyle = "gray"
+)
+
+var backgroundOptions = [...]struct {
+	style dockStyle
+	label string
+}{
+	{styleGlass, "磨砂玻璃"},
+	{styleClear, "纯透明"},
+	{styleWhite, "纯白"},
+	{styleBlack, "纯黑"},
+	{styleGray, "经典灰"},
+}
+
+func (style dockStyle) valid() bool {
+	for _, option := range backgroundOptions {
+		if option.style == style {
+			return true
+		}
+	}
+	return false
+}
+
 type preferences struct {
 	Pins            []string
 	Excluded        []string
 	AutoFill        bool
 	Size            int
 	DockWidth       int
-	Frost           bool
+	Background      dockStyle
 	Dark            bool
 	Zoom            bool
 	AutoHide        bool
@@ -24,16 +54,32 @@ type preferences struct {
 }
 
 func readPrefs(path string) preferences {
-	defaults := preferences{Size: 58, DockWidth: 92, Frost: true, Zoom: true, AutoFill: true}
+	defaults := preferences{Size: 58, DockWidth: 92, Background: styleGlass, Zoom: true, AutoFill: true}
 	data, err := os.ReadFile(path)
 	p := defaults
-	if err != nil || json.Unmarshal(data, &p) != nil || !p.valid() {
+	// 单独解析背景，未知样式或类型错误不影响用户的固定项和其他设置。
+	saved := struct {
+		*preferences
+		Frost      bool
+		Background json.RawMessage
+	}{preferences: &p, Frost: true}
+	if err != nil || json.Unmarshal(data, &saved) != nil || !p.valid() {
 		return defaults
+	}
+	if saved.Background == nil {
+		if !saved.Frost {
+			p.Background = styleGray
+		}
+	} else if json.Unmarshal(saved.Background, &p.Background) != nil || !p.Background.valid() {
+		p.Background = styleGlass
 	}
 	return p
 }
 
 func (p preferences) valid() bool {
+	if !p.Background.valid() {
+		return false
+	}
 	if p.DockWidth != 0 && (p.DockWidth < 50 || p.DockWidth > 96) {
 		return false
 	}

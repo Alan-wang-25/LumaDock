@@ -1,8 +1,9 @@
-// 绘制应用面板和偏好设置，只为当前可见的四行应用准备图标。
+// 绘制应用面板和偏好设置，提供带色样的 Dock 背景选择器。
 package main
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"strconv"
 )
@@ -101,6 +102,79 @@ func (s *interfaceState) drawPanel(scale float64) {
 	}
 }
 
+// 色样仅绘制在设置面板中。棋盘格表示透明，磨砂用带高光的渐变表示。
+func (c *canvas) backgroundSwatch(x, y int, style dockStyle, p palette) {
+	c.round(c.box(x-1, y-1, 20, 20), 6, fade(p.dim, 90))
+	r := c.box(x, y, 18, 18)
+	for j := 0; j < r.Dy(); j++ {
+		for i := 0; i < r.Dx(); i++ {
+			a := roundedAlpha(min(i, r.Dx()-1-i), min(j, r.Dy()-1-j), c.px(5))
+			if a == 0 {
+				continue
+			}
+			col := rgb(0xffffff)
+			switch style {
+			case styleGlass:
+				v := (i + j) * 110 / (r.Dx() + r.Dy())
+				col = color.RGBA{byte(172 - v), byte(200 - v), byte(229 - v), 255}
+			case styleClear:
+				if (i*4/r.Dx()+j*4/r.Dy())%2 == 0 {
+					col = rgb(0xb9bec8)
+				}
+			case styleBlack:
+				col = rgb(0x000000)
+			case styleGray:
+				col = rgb(0x333438)
+			}
+			pt := r.Min.Add(image.Pt(i, j))
+			if a < 255 {
+				under := c.RGBAAt(pt.X, pt.Y)
+				blend := func(fg, bg byte) byte { return byte((int(fg)*a + int(bg)*(255-a)) / 255) }
+				col = color.RGBA{blend(col.R, under.R), blend(col.G, under.G), blend(col.B, under.B), 255}
+			}
+			c.SetRGBA(pt.X, pt.Y, col)
+		}
+	}
+}
+
+func (s *interfaceState) drawBackgroundPicker(y int, p palette) {
+	c := &s.panel
+	c.round(c.box(56, y, 732, 1), 0, p.line)
+	c.text(c.box(56, y+1, 212, 23), "Dock 背景", 16, p.ink, true)
+	hint := "选择后立即生效并保存"
+	switch s.prefs.Background {
+	case styleGlass:
+		if !s.blurActive {
+			hint = "系统模糊不可用，使用半透明底板"
+		}
+	case styleClear:
+		hint = "隐藏底框，只保留图标和状态点"
+	case styleBlack:
+		hint = "运行中的应用以白点标记"
+	case styleGray:
+		hint = "沿用旧版关闭磨砂时的深灰底板"
+	}
+	c.text(c.box(56, y+23, 213, 19), hint, 13, p.dim, true)
+	x := 275
+	for _, option := range backgroundOptions {
+		w := 54 + 15*len([]rune(option.label))
+		r := c.box(x, y+5, w, 34)
+		selected := option.style == s.prefs.Background
+		fill, edge := p.chip, p.line
+		if selected {
+			fill, edge = p.accent, rgb(0x2884ee)
+		} else if s.hovered.action == "background" && s.hovered.id == string(option.style) {
+			fill, edge = p.accent, p.dim
+		}
+		c.round(r, 10, edge)
+		c.round(r.Inset(max(1, c.px(1))), 9, fill)
+		c.backgroundSwatch(x+12, y+13, option.style, p)
+		c.text(c.box(x+34, y+5, w-42, 34), option.label, 15, p.ink, false)
+		c.bind(r, "background", string(option.style))
+		x += w + 8
+	}
+}
+
 func (s *interfaceState) drawOptions(p palette) {
 	c := &s.panel
 	c.text(c.box(30, 6, 500, 48), "微光 · 偏好设置", 21, p.ink, true)
@@ -130,13 +204,7 @@ func (s *interfaceState) drawOptions(p palette) {
 	button(617, 119, 40, "smaller", "−", p.ink)
 	button(747, 119, 40, "larger", "+", p.ink)
 	c.text(c.box(657, 119, 90, 36), fmt.Sprintf("%d px", s.prefs.Size), 15, p.dim, false)
-	glassHint := "开启后优先使用 Windows 背景模糊。"
-	if s.prefs.Frost {
-		glassHint = "当前使用半透明底板，可在系统设置中检查「透明效果」。"
-		if s.blurActive {
-			glassHint = "已请求 Windows 背景模糊，图标和文字保持清晰。"
-		}
-	}
+	s.drawBackgroundPicker(159, p)
 	startupHint := "登录当前 Windows 账户时自动启动微光。"
 	taskbarHint := "隐藏所有屏幕的任务栏和托盘。移到边缘不会唤出，退出微光时恢复。"
 	if s.prefs.AutoHideTaskbar {
@@ -153,14 +221,13 @@ func (s *interfaceState) drawOptions(p palette) {
 		checked          bool
 	}{
 		{"fill", "自动补齐应用", "优先显示任务栏中可识别的应用，再补入本机常用软件。应用较少时底板会缩短。", s.prefs.AutoFill},
-		{"frost", "磨砂玻璃", glassHint, s.prefs.Frost},
 		{"zoom", "悬停放大", "图标随鼠标位置平滑放大，移开时逐渐回落。稍作停留可查看应用名。", s.prefs.Zoom},
 		{"taskbar", "持续隐藏系统任务栏", taskbarHint, s.prefs.AutoHideTaskbar},
 		{"auto", "自动隐藏 Dock", "离开 Dock 后收起，移到屏幕下方的短横线可唤出。", s.prefs.AutoHide},
 		{"startup", "开机自启动", startupHint, s.autostart},
 		{"dark", "深色应用面板", "切换启动器和偏好设置的外观。", s.prefs.Dark},
 	} {
-		y := 159 + 44*i
+		y := 203 + 44*i
 		c.round(c.box(56, y, 732, 1), 0, p.line)
 		c.text(c.box(56, y+1, 620, 23), item.title, 16, p.ink, true)
 		c.text(c.box(56, y+23, 650, 19), item.hint, 13, p.dim, true)

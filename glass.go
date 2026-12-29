@@ -1,22 +1,29 @@
-// 由透明图层绘制 Dock 外轮廓，使系统模糊窗口始终位于圆角内侧。
+// 绘制并缓存 Dock 的圆角底板，分开处理磨砂、纯色和无底板模式。
 package main
 
 import "image"
 
 // 只缓存当前底板及阴影所在的窄条。悬停时复用背景，不重复生成圆角和磨砂纹理。
 type dockBackground struct {
-	strip       canvas
-	plate       image.Rectangle
-	frost, blur bool
+	strip canvas
+	plate image.Rectangle
+	style dockStyle
+	blur  bool
 }
 
-func (b *dockBackground) paint(c *canvas, plate image.Rectangle, frost, blur bool) {
+func (b *dockBackground) paint(c *canvas, plate image.Rectangle, style dockStyle, blur bool) {
+	if style == styleClear {
+		// 画布在每帧开始时已经清空。透明模式连底板阴影和边框也不绘制。
+		*b = dockBackground{}
+		return
+	}
+	blur = style == styleGlass && blur
 	top := max(0, plate.Min.Y-c.px(4))
-	width := c.Bounds().Dx()
-	if b.strip.RGBA == nil || b.plate != plate || b.frost != frost || b.blur != blur || b.strip.scale != c.scale || b.strip.Bounds().Dx() != width {
-		b.plate, b.frost, b.blur = plate, frost, blur
-		b.strip = canvas{RGBA: image.NewRGBA(image.Rect(0, 0, width, c.Bounds().Dy()-top)), scale: c.scale}
-		b.strip.glass(plate.Sub(image.Pt(0, top)), frost, blur)
+	bounds := image.Rect(0, 0, c.Bounds().Dx(), c.Bounds().Dy()-top)
+	if b.strip.RGBA == nil || b.plate != plate || b.style != style || b.blur != blur || b.strip.scale != c.scale || b.strip.Bounds() != bounds {
+		b.plate, b.style, b.blur = plate, style, blur
+		b.strip = canvas{RGBA: image.NewRGBA(bounds), scale: c.scale}
+		b.strip.drawPlate(plate.Sub(image.Pt(0, top)), style, blur)
 	}
 	copy(c.Pix[top*c.Stride:], b.strip.Pix)
 }
@@ -46,13 +53,22 @@ func capWeight(distance, radius int) int {
 	return (t*t*(765-2*t) + 32512) / 65025
 }
 
-func (c *canvas) glass(r image.Rectangle, frost, blur bool) {
+func (c *canvas) drawPlate(r image.Rectangle, style dockStyle, blur bool) {
 	radius := plateRadius(r)
-	inset := blurInset(r)
 	shadowRadius := int(float64(radius)/c.scale + .5)
 	for i := 4; i > 0; i-- {
 		c.round(r.Inset(-c.px(i)).Add(image.Pt(0, c.px(2))), shadowRadius+i, fade(rgb(0x090c1a), 7))
 	}
+	// 纯色底板完全不透明，沿用磨砂底板的圆角和外阴影，不叠加纹理或描边。
+	switch style {
+	case styleWhite:
+		c.round(r, shadowRadius, rgb(0xffffff))
+		return
+	case styleBlack:
+		c.round(r, shadowRadius, rgb(0x000000))
+		return
+	}
+	inset := blurInset(r)
 	stroke := max(1, c.px(1))
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		line := c.Pix[y*c.Stride:]
@@ -70,7 +86,7 @@ func (c *canvas) glass(r image.Rectangle, frost, blur bool) {
 			noise := (uint32(x-r.Min.X)*1973 + uint32(y-r.Min.Y)*9277) * 2654435761
 			base := shade + int(noise>>29)
 			alpha := 169 + int(noise>>30)
-			if !frost {
+			if style == styleGray {
 				base, alpha = 35, 228
 			} else if blur {
 				weight := capWeight(dx, inset)

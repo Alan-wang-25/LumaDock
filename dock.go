@@ -1,4 +1,4 @@
-// 计算悬浮栏的图标位置、放大效果、标签和点击区域。
+// 计算悬浮栏布局、图标动画与点击区域，并为各类底板绘制分隔线和状态点。
 package main
 
 import (
@@ -120,6 +120,43 @@ func (s *interfaceState) fitDock(screen int) int {
 	return naturalWidth(count+n, s.size, n > 0, minimized)
 }
 
+func (c *canvas) dockDivider(line image.Rectangle, style dockStyle) {
+	switch style {
+	case styleClear:
+		return
+	case styleWhite:
+		c.round(line, 0, fade(rgb(0x000000), 46))
+	case styleBlack:
+		c.round(line, 0, fade(rgb(0xffffff), 76))
+	default:
+		c.round(line, 0, fade(rgb(0x050507), 175))
+		c.round(line.Add(image.Pt(c.px(1), 0)), 0, fade(rgb(0xffffff), 41))
+	}
+}
+
+func (c *canvas) dockDot(dot image.Rectangle, style dockStyle, minimized bool) {
+	ink, rim := rgb(0x060608), fade(rgb(0xffffff), 90)
+	switch style {
+	case styleBlack:
+		ink, rim = rgb(0xffffff), fade(rgb(0x000000), 0)
+	case styleWhite:
+		rim = fade(rgb(0x000000), 36)
+	case styleClear:
+		// 同时适配明暗壁纸，避免黑点隐入深色区域。
+		rim = fade(rgb(0xffffff), 205)
+	}
+	if minimized {
+		ink = rgb(0xffcf26)
+		if style == styleClear {
+			rim = fade(rgb(0x251b04), 140)
+		}
+	}
+	if rim.A != 0 {
+		c.round(dot.Inset(-max(1, c.px(1))), 5, rim)
+	}
+	c.round(dot, 4, ink)
+}
+
 func (s *interfaceState) drawDock(width int, scale float64) {
 	c := &s.dock
 	screen := int(float64(width) / scale)
@@ -149,7 +186,8 @@ func (s *interfaceState) drawDock(width int, scale float64) {
 		s.resetHover()
 	}
 	s.plate = plate
-	s.backing.paint(c, s.plate, s.prefs.Frost, s.blurActive)
+	style := s.prefs.Background
+	s.backing.paint(c, s.plate, style, s.blurActive)
 	gap := (size*28 + 50) / 100
 	firstAuto := 2 + len(s.pins)
 	firstMin := len(ids) - len(s.minIDs)
@@ -185,8 +223,7 @@ func (s *interfaceState) drawDock(width int, scale float64) {
 		if id == "downloads" || i == firstMin || i == firstAuto && len(s.autoIDs) > 0 {
 			mid := (prevRight + icon.Min.X) / 2
 			line := image.Rect(mid, c.px(y+10), mid+c.px(1), c.px(y+size+18))
-			c.round(line, 0, fade(rgb(0x050507), 175))
-			c.round(line.Add(image.Pt(c.px(1), 0)), 0, fade(rgb(0xffffff), 41))
+			c.dockDivider(line, style)
 		}
 		prevRight = icon.Max.X
 		name := s.apps[id].Name
@@ -212,19 +249,20 @@ func (s *interfaceState) drawDock(width int, scale float64) {
 		}
 		c.bind(c.box(left, y+1, right-left, size+26), "dock", id)
 		if _, running := s.activity.byID[id]; running || id == moreRunning || id == moreMinimized || id == "launcher" && s.panelOpen {
-			ink := rgb(0x060608)
-			if i >= firstMin {
-				ink = rgb(0xffcf26)
-			}
 			side := c.px(min(6, max(4, (size+5)/10)))
 			cx := (icon.Min.X + icon.Max.X - side) / 2
 			cy := c.px(y+size+21) - side/2
 			dot := image.Rect(cx, cy, cx+side, cy+side)
-			c.round(dot.Inset(-max(1, c.px(1))), 5, fade(rgb(0xffffff), 90))
-			c.round(dot, 4, ink)
+			c.dockDot(dot, style, i >= firstMin)
 		}
 		if s.dragging && s.dropID == id {
-			c.round(c.box(left-1, y+13, 3, size), 1, rgb(0xffffff))
+			mark := c.box(left-1, y+13, 3, size)
+			if style == styleWhite || style == styleClear {
+				c.round(mark.Inset(-c.px(1)), 2, rgb(0xffffff))
+				c.round(mark, 1, rgb(0x1773e1))
+			} else {
+				c.round(mark, 1, rgb(0xffffff))
+			}
 		}
 		left = right
 	}

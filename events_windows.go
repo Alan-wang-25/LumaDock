@@ -30,6 +30,8 @@ func (d *desktop) timer(id uintptr) {
 		return
 	case relayoutTimer:
 		d.place()
+	case dockLeaveTimer:
+		d.leaveDock()
 	case barRetryTimer:
 		if d.prefs.AutoHideTaskbar {
 			d.changeTaskbar(true)

@@ -169,6 +169,13 @@ func (d *desktop) beforePoint() string {
 	return "downloads"
 }
 
+func (d *desktop) leaveDock() {
+	if d.hovered.action == "dock" {
+		d.moveDock(target{}, 0)
+	}
+	d.scheduleHide()
+}
+
 func (d *desktop) pointer(hwnd win.HWND, msg uint32, l uintptr) {
 	pt := mousePoint(l)
 	dock := hwnd == d.hwnd
@@ -189,15 +196,19 @@ func (d *desktop) pointer(hwnd win.HWND, msg uint32, l uintptr) {
 		}
 	case win.WM_MOUSELEAVE:
 		if dock {
-			if d.hovered.action == "dock" {
-				d.moveDock(target{}, 0)
+			// 分层窗口的全透明像素会穿透鼠标。快速横跨图标间隙时，略等下一次移入再收起放大效果。
+			if d.prefs.Background == styleClear && d.hovered.action == "dock" && win.SetTimer(d.hwnd, dockLeaveTimer, 60, 0) != 0 {
+				return
 			}
-			d.scheduleHide()
+			d.leaveDock()
 		} else if d.hovered.action != "dock" {
 			d.hovered = target{}
 			d.invalidate()
 		}
 	case win.WM_MOUSEMOVE:
+		if dock && d.prefs.Background == styleClear {
+			win.KillTimer(d.hwnd, dockLeaveTimer)
+		}
 		if dock && d.collapsed {
 			d.collapsed = false
 			d.repaintDock()
@@ -284,8 +295,13 @@ func (d *desktop) click(t target) {
 		return
 	case "zoom":
 		d.prefs.Zoom = !d.prefs.Zoom
-	case "frost":
-		d.prefs.Frost = !d.prefs.Frost
+	case "background":
+		style := dockStyle(t.id)
+		if !style.valid() || style == d.prefs.Background {
+			return
+		}
+		win.KillTimer(d.hwnd, dockLeaveTimer)
+		d.prefs.Background = style
 		d.refreshGlass()
 	case "compact":
 		d.prefs.DockWidth = 0

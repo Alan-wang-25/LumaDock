@@ -74,7 +74,7 @@ func (d *desktop) syncGlass() {
 	if b.hwnd == 0 {
 		return
 	}
-	if !d.blurActive || d.collapsed || d.plate.Empty() || !win.IsWindowVisible(d.hwnd) {
+	if d.prefs.Background != styleGlass || !d.blurActive || d.collapsed || d.plate.Empty() || !win.IsWindowVisible(d.hwnd) {
 		if b.shown {
 			win.ShowWindow(b.hwnd, win.SW_HIDE)
 			b.shown = false
@@ -99,6 +99,9 @@ func (d *desktop) syncGlass() {
 }
 
 func (d *desktop) refreshGlass() {
-	d.blurActive = d.prefs.Frost && d.glass.enable()
+	d.blurActive = d.prefs.Background == styleGlass && d.glass.enable()
 	d.glass.bounds = image.Rectangle{}
+	if !d.blurActive {
+		d.syncGlass()
+	}
 }

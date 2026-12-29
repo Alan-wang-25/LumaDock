@@ -30,6 +30,7 @@ const (
 	releaseTimer    = 6
 	noticeTimer     = 7
 	barRetryTimer   = 8
+	dockLeaveTimer  = 9
 )
 
 type desktop struct {

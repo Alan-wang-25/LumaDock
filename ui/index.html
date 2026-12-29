@@ -27,8 +27,17 @@
       <div class="head"><strong>微光 · 偏好设置</strong><button id="done">完成</button></div>
       <label>Dock 最大长度<input id="width" type="range" min="50" max="96" step="2"><output id="widthLabel"></output></label>
       <label>图标大小<input id="size" type="range" min="36" max="72" step="2"><output id="sizeLabel"></output></label>
+      <fieldset id="background">
+        <legend>Dock 背景</legend>
+        <div class="swatches">
+          <label><input name="background" type="radio" value="glass">磨砂玻璃</label>
+          <label><input name="background" type="radio" value="transparent">纯透明</label>
+          <label><input name="background" type="radio" value="white">纯白</label>
+          <label><input name="background" type="radio" value="black">纯黑</label>
+          <label><input name="background" type="radio" value="gray">经典灰</label>
+        </div>
+      </fieldset>
       <label>自动补齐应用<input id="autoFill" type="checkbox"></label>
-      <label>磨砂玻璃<input id="frost" type="checkbox"></label>
       <label>悬停放大<input id="zoom" type="checkbox"></label>
       <label>自动隐藏系统任务栏<input id="autoHideTaskbar" type="checkbox" aria-describedby="taskbarHint"></label>
       <p id="taskbarHint">影响所有屏幕。移到屏幕边缘可唤出任务栏，退出微光时恢复原设置。</p>
