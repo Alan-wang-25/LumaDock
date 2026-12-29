@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"image"
 	"runtime"
 	"slices"
@@ -156,14 +157,16 @@ func (d *desktop) launch(id string) {
 	}
 	app, ok := d.apps[id]
 	if !ok {
+		d.notify("应用列表已变化，请刷新后重试")
 		return
 	}
 	// 从应用面板打开其他等价快捷方式时，仍使用原启动目标，动画和状态共用固定入口。
 	id = d.matcher.dockID(id)
 	now := time.Now()
-	if current := d.launches[id]; current != nil && now.Sub(current.started) < 750*time.Millisecond {
+	if current := d.launches[id]; current != nil && !current.ready && now.Sub(current.started) < 750*time.Millisecond {
 		return
 	}
+	d.activation++
 	launch := d.beginLaunch(id, now)
 	d.dismiss()
 	if launch != nil {
@@ -180,19 +183,28 @@ func (d *desktop) launch(id string) {
 		if int32(win.CoInitializeEx(nil, win.COINIT_APARTMENTTHREADED)) >= 0 {
 			defer win.CoUninitialize()
 		}
-		pid, ok := app.launch(0)
+		original := app.pidl
+		pid, err := app.launch()
 		d.post(func() {
-			if launch != nil && d.launches[d.matcher.dockID(id)] != launch {
+			current := d.launches[d.matcher.dockID(id)]
+			if launch != nil && current != nil && current != launch {
 				return
 			}
-			if !ok {
+			if err != nil {
 				if launch != nil {
 					launch.ready = true
 				}
-				d.notify("无法打开应用，请刷新列表")
+				d.notify(launchError(err))
 				return
 			}
-			if launch != nil && pid != 0 {
+			// 只更新这次请求使用的旧入口，避免覆盖用户按 F5 刷新后的目录。
+			if !bytes.Equal(original, app.pidl) {
+				if entry, found := d.apps[app.ID]; found && bytes.Equal(entry.pidl, original) {
+					entry.pidl = app.pidl
+					d.apps[app.ID] = entry
+				}
+			}
+			if launch != nil && current == launch && pid != 0 {
 				launch.pid = pid
 				// 有的程序会在 Shell 返回前显示窗口，此时已有快照也要重新匹配。
 				d.confirmLaunchFocus(win.GetForegroundWindow())

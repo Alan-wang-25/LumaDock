@@ -178,7 +178,7 @@ func (s *interfaceState) drawBackgroundPicker(y int, p palette) {
 func (s *interfaceState) drawOptions(p palette) {
 	c := &s.panel
 	c.text(c.box(30, 6, 500, 48), "微光 · 偏好设置", 21, p.ink, true)
-	c.text(c.box(201, 8, 120, 46), "v0.2.4", 13, p.dim, true)
+	c.text(c.box(201, 8, 120, 46), "v0.2.6", 13, p.dim, true)
 	button := func(x, y, w int, action, name string, col color.RGBA) {
 		r := c.box(x, y, w, 36)
 		fill := p.chip

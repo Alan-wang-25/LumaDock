@@ -355,6 +355,36 @@ func (a *windowActivity) remember(handle uintptr) {
 	}
 }
 
+// 点击时只复查该应用的窗口。上次扫描后窗口可能已经关闭、隐藏到托盘或被还原。
+// 发生变化时更新快照，复用正常的分组和最近窗口排序，避免对失效句柄发出切换请求。
+func (s *interfaceState) recheckWindows(id string, snapshot []appWindow, probe func(appWindow) (live, minimized bool)) ([]appWindow, bool) {
+	group := s.activity.groups[s.iconID(id)]
+	changed := false
+	for _, w := range group {
+		live, minimized := probe(w)
+		if live && minimized == w.minimized {
+			continue
+		}
+		i := slices.Index(snapshot, w)
+		if i < 0 {
+			continue
+		}
+		if !changed {
+			snapshot = slices.Clone(snapshot)
+			changed = true
+		}
+		if !live {
+			snapshot = slices.Delete(snapshot, i, i+1)
+		} else {
+			snapshot[i].minimized = minimized
+		}
+	}
+	if changed {
+		s.setWindows(snapshot)
+	}
+	return snapshot, changed
+}
+
 // 最小化前后共用同一张应用图标，避免切换时短暂显示文字占位或重复请求 Shell。
 func (s *interfaceState) iconID(id string) string {
 	if source := s.activity.icons[id]; source != "" {

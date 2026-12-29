@@ -14,27 +14,24 @@ var appendMenu = user32.NewProc("AppendMenuW")
 
 func (d *desktop) openItem(t target) {
 	if t.action == "dock" {
-		if w, ok := d.activity.byID[t.id]; ok {
-			if !w.minimized {
-				d.switchWindow(w)
-				return
-			}
-			// 两侧按相同顺序跳过刚关闭的窗口。只有右侧入口要求窗口此刻仍处于最小化状态。
-			group, onlyMinimized := d.activity.minGroups[t.id]
-			if !onlyMinimized {
-				group = d.activity.minGroups[minimizedID(t.id)]
-			}
-			for _, candidate := range group {
-				if liveWindow(candidate) && (!onlyMinimized || win.IsIconic(win.HWND(candidate.handle))) {
-					d.switchWindow(candidate)
-					return
-				}
-			}
-			d.signalWindows()
-			return
-		}
 		if t.id == moreRunning || t.id == moreMinimized {
 			d.contextMenu(t)
+			return
+		}
+		if snapshot, changed := d.recheckWindows(t.id, d.snapshot, currentWindowState); changed {
+			d.snapshot = snapshot
+			d.repaintDock()
+			d.requestIcons()
+			d.signalWindows()
+		}
+		if w, ok := d.activity.byID[t.id]; ok {
+			d.switchWindow(w)
+			return
+		}
+		// 右侧和临时图标只代表已有窗口。主区的目录项才可在最后一个窗口关闭后重新启动。
+		if transientID(t.id) {
+			d.notify("窗口已关闭或已还原")
+			d.signalWindows()
 			return
 		}
 	}
@@ -42,6 +39,7 @@ func (d *desktop) openItem(t target) {
 }
 
 func (d *desktop) contextMenu(t target) {
+	d.activation++
 	menu := win.CreatePopupMenu()
 	if menu == 0 {
 		return
@@ -221,7 +219,9 @@ func (d *desktop) pointer(hwnd win.HWND, msg uint32, l uintptr) {
 		}
 		if (d.pressed.action == "dock" || d.pressed.action == "grid") && !fixed(d.pressed.id) {
 			diff := pt.Sub(d.pressPoint)
-			if d.dragging || diff.X*diff.X+diff.Y*diff.Y > 36 {
+			// 保持相同的逻辑像素阈值，避免高 DPI 下轻微抖动把一次点击变成拖放。
+			threshold := max(6, c.px(6))
+			if d.dragging || diff.X*diff.X+diff.Y*diff.Y > threshold*threshold {
 				before := d.beforePoint()
 				if !d.dragging || d.dropID != before {
 					d.dragging = true
@@ -247,6 +247,7 @@ func (d *desktop) pointer(hwnd win.HWND, msg uint32, l uintptr) {
 	case win.WM_RBUTTONUP:
 		d.contextMenu(hit)
 	case win.WM_LBUTTONDOWN:
+		d.activation++
 		d.pressed, d.pressPoint = hit, pt
 		if hit.action != "" {
 			win.SetCapture(hwnd)
@@ -263,7 +264,7 @@ func (d *desktop) pointer(hwnd win.HWND, msg uint32, l uintptr) {
 			d.hovered = target{}
 			d.repaintDock()
 			d.scheduleHide()
-		} else if pressed == hit {
+		} else if pressed.action == hit.action && pressed.id == hit.id {
 			if hit.action == "scroll" {
 				d.scroll((pt.Y - c.px(115)) * (d.maxOffset() + 1) / c.px(432))
 			} else {

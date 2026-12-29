@@ -2,6 +2,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,22 +17,59 @@ import (
 
 const quitEvent = "Local\\LumaDock.Quit.1"
 
+var sendWithTimeout = user32.NewProc("SendMessageTimeoutW")
+
+// 再次启动时确认旧实例已接收打开请求。退出中的窗口会拒绝交接，让新实例稍后重试。
+func wakeResident() bool {
+	other := win.FindWindow(wide(windowClass), nil)
+	if other == 0 {
+		return false
+	}
+	const flags = 0x0002 | 0x0020 // SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT
+	var reply uintptr
+	ok, _, _ := sendWithTimeout.Call(uintptr(other), wmOpen, 0, 0, flags, 1500, uintptr(unsafe.Pointer(&reply)))
+	if ok == 0 && win.FindWindow(wide(windowClass), nil) == other {
+		fail("微光正在运行，但没有响应。请按 Ctrl + Alt + Shift + Q 退出后重新打开。")
+	}
+	return ok != 0 && reply != openBusy
+}
+
 // 将当前工作目录和进程映像都移出解压目录。已经在运行时直接唤起窗口。
-func startResident(dir string) bool {
+func startResident(dir string) windows.Handle {
 	source, err := os.Executable()
 	if err != nil || os.Chdir(dir) != nil {
 		fail("无法切换到微光的用户数据目录。")
 	}
 	target := filepath.Join(dir, "LumaDock.exe")
-	if strings.EqualFold(filepath.Clean(source), target) {
-		return true
-	}
-	if other := win.FindWindow(wide(windowClass), nil); other != 0 {
-		win.PostMessage(other, wmOpen, 0, 0)
-		return false
-	}
-	if err := prepareRuntime(source, target); err != nil {
-		fail("无法更新运行文件。请退出旧版微光后再试。\n" + err.Error())
+	resident := strings.EqualFold(filepath.Clean(source), target)
+	deadline := time.Now().Add(2500 * time.Millisecond)
+	for {
+		if wakeResident() {
+			return 0
+		}
+		if resident {
+			mutex, err := windows.CreateMutex(nil, false, wide("Local\\LumaDock.Desktop.1"))
+			if err == nil {
+				return mutex
+			}
+			if err != windows.ERROR_ALREADY_EXISTS {
+				fail("无法创建应用实例。\n" + err.Error())
+			}
+			// 窗口创建前和销毁后都可能只剩互斥量。先释放新句柄，避免自己阻止旧实例退出。
+			windows.CloseHandle(mutex)
+		} else {
+			err := prepareRuntime(source, target)
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) && !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+				fail("无法更新运行文件。\n" + err.Error())
+			}
+		}
+		if time.Now().After(deadline) {
+			fail("微光仍在启动或退出，运行文件可能被占用。请稍后重试。")
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	child := exec.Command(target)
 	child.Dir = dir
@@ -39,7 +77,7 @@ func startResident(dir string) bool {
 		fail("微光无法启动。\n" + err.Error())
 	}
 	child.Process.Release()
-	return false
+	return 0
 }
 
 func stopResident() {

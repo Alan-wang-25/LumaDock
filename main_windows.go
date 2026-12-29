@@ -23,6 +23,8 @@ const (
 	wmPlace         = win.WM_APP + 4
 	wmStop          = win.WM_APP + 5
 	wmHoverFrame    = win.WM_APP + 6
+	wmShowPanel     = win.WM_APP + 7
+	openBusy        = 2 // 旧版收到 wmOpen 返回 0，保留为成功
 	visibilityTimer = 1
 	relayoutTimer   = 2
 	hideTimer       = 3
@@ -47,6 +49,7 @@ type desktop struct {
 	taskbarRestart                             uint32
 	barRetries                                 int
 	lastForeground                             win.HWND
+	activation                                 uint64
 	savePath                                   string
 	taskbar                                    taskbarControl
 	barMu, trayMu                              sync.Mutex
@@ -83,18 +86,9 @@ func main() {
 	if os.MkdirAll(dir, 0700) != nil {
 		fail("无法创建微光的用户目录。")
 	}
-	if !startResident(dir) {
+	mutex := startResident(dir)
+	if mutex == 0 {
 		return
-	}
-	mutex, err := windows.CreateMutex(nil, false, wide("Local\\LumaDock.Desktop.1"))
-	if err == windows.ERROR_ALREADY_EXISTS {
-		if other := win.FindWindow(wide(windowClass), nil); other != 0 {
-			win.PostMessage(other, wmOpen, 0, 0)
-		}
-		return
-	}
-	if err != nil {
-		fail("无法创建应用实例。")
 	}
 	defer windows.CloseHandle(mutex)
 	d := &desktop{

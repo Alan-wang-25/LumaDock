@@ -173,22 +173,82 @@ type executeInfo struct {
 	Icon, Process                     uintptr
 }
 
-func (app application) launch(owner win.HWND) (uint32, bool) {
-	if len(app.pidl) == 0 {
-		return 0, app.path != "" && windows.ShellExecute(windows.Handle(owner), nil, wide(app.path), nil, nil, win.SW_SHOWNORMAL) == nil
-	}
-	// SEE_MASK_NOASYNC 等待交接，SEE_MASK_NOCLOSEPROCESS 在 Shell 可提供时获取新进程 ID。
-	ex := executeInfo{Mask: 0xC | 0x100 | 0x40, Owner: owner, IDList: &app.pidl[0], Show: win.SW_SHOWNORMAL}
+// 启动线程没有消息循环，内置入口和系统应用均需等 Shell 完成交接再释放线程。
+func (app application) execute() (uint32, error) {
+	const (
+		invokeIDList   = 0xC
+		noCloseProcess = 0x40
+		noAsync        = 0x100
+	)
+	ex := executeInfo{Mask: noAsync | noCloseProcess, Show: win.SW_SHOWNORMAL}
 	ex.Size = uint32(unsafe.Sizeof(ex))
-	ok, _, _ := executeEx.Call(uintptr(unsafe.Pointer(&ex)))
-	runtime.KeepAlive(app)
-	if ok != 0 && ex.Process != 0 {
-		handle := windows.Handle(ex.Process)
-		defer windows.CloseHandle(handle)
-		pid, _ := windows.GetProcessId(handle)
-		return pid, true
+	switch {
+	case len(app.pidl) != 0:
+		ex.Mask |= invokeIDList
+		ex.IDList = &app.pidl[0]
+	case app.path != "":
+		ex.File = wide(app.path)
+	default:
+		return 0, windows.ERROR_FILE_NOT_FOUND
 	}
-	return 0, ok != 0
+	ok, _, err := executeEx.Call(uintptr(unsafe.Pointer(&ex)))
+	runtime.KeepAlive(app)
+	if ok == 0 {
+		return 0, err
+	}
+	if ex.Process == 0 {
+		// 转交给已有进程的请求也算成功，不能因没有进程句柄而重复启动。
+		return 0, nil
+	}
+	handle := windows.Handle(ex.Process)
+	defer windows.CloseHandle(handle)
+	pid, _ := windows.GetProcessId(handle)
+	return pid, nil
+}
+
+// 仅在系统明确报告入口失效时重新解析原项目一次，保留快捷方式的参数和工作目录。
+// 不用显示名称或猜测的可执行文件代替原入口，权限拒绝或用户取消时不重试。
+func (app *application) launch() (uint32, error) {
+	pid, err := app.execute()
+	switch err {
+	case windows.ERROR_FILE_NOT_FOUND, windows.ERROR_PATH_NOT_FOUND, windows.ERROR_NOT_FOUND,
+		windows.ERROR_INVALID_NAME, windows.ERROR_INVALID_PARAMETER, windows.ERROR_NO_ASSOCIATION:
+	default:
+		return pid, err
+	}
+	if app.parsingName == "" || len(app.pidl) == 0 {
+		return 0, err
+	}
+	var item *shellObject
+	hr, _, _ := parseItem.Call(uintptr(unsafe.Pointer(wide(app.parsingName))), 0,
+		uintptr(unsafe.Pointer(&iidItem)), uintptr(unsafe.Pointer(&item)))
+	if int32(hr) < 0 || item == nil {
+		return 0, err
+	}
+	defer item.release()
+	fresh := item.pidl()
+	if len(fresh) == 0 || bytes.Equal(fresh, app.pidl) || item.name(0x80028000) != app.parsingName {
+		return 0, err
+	}
+	app.pidl = fresh
+	return app.execute()
+}
+
+func launchError(err error) string {
+	switch err {
+	case windows.ERROR_FILE_NOT_FOUND, windows.ERROR_PATH_NOT_FOUND, windows.ERROR_NOT_FOUND:
+		return "找不到应用，请打开应用面板按 F5 刷新"
+	case windows.ERROR_CANCELLED:
+		return "已取消打开应用"
+	case windows.ERROR_ELEVATION_REQUIRED, windows.ERROR_ACCESS_DENIED:
+		return "Windows 拒绝打开应用，请检查启动权限"
+	case windows.ERROR_NO_ASSOCIATION:
+		return "此入口没有关联的应用，请检查默认应用设置"
+	}
+	if code, ok := err.(syscall.Errno); ok && code != 0 {
+		return fmt.Sprintf("启动失败，Windows 错误码 %d", code)
+	}
+	return "无法打开应用，请打开应用面板按 F5 刷新"
 }
 
 func builtins() []application {
@@ -273,7 +333,8 @@ func scanApps() []application {
 	seen := make(map[string]bool)
 	accept := func(item *shellObject) {
 		name := strings.TrimSpace(item.name(0))
-		key := item.name(0x80028000) // SIGDN_DESKTOPABSOLUTEPARSING
+		parsingName := item.name(0x80028000) // SIGDN_DESKTOPABSOLUTEPARSING
+		key := parsingName
 		if key == "" {
 			key = item.name(0x80018001)
 		}
@@ -298,7 +359,7 @@ func scanApps() []application {
 		if path == "" && strings.EqualFold(filepath.Ext(key), ".exe") {
 			path = key
 		}
-		apps = append(apps, application{ID: id, Name: name, pidl: pidl, modelID: model, targetPath: path})
+		apps = append(apps, application{ID: id, Name: name, pidl: pidl, parsingName: parsingName, modelID: model, targetPath: path})
 		seen[id] = true
 		item.release()
 	}

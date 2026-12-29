@@ -40,6 +40,13 @@ func liveWindow(w appWindow) bool {
 	return w.pid != 0 && w.pid != ownPID && windowPID(h) == w.pid && win.IsWindowVisible(h) && windowClassName(h) == w.class
 }
 
+func currentWindowState(w appWindow) (live, minimized bool) {
+	if !liveWindow(w) {
+		return false, false
+	}
+	return true, win.IsIconic(win.HWND(w.handle))
+}
+
 // 打开菜单时再读取当前标题，浏览器切换标签页无需触发底栏刷新。
 func (d *desktop) menuWindows(id string) []appWindow {
 	group := d.windowsForMenu(id)
@@ -269,24 +276,59 @@ func (d *desktop) watchWindows() {
 }
 
 func (d *desktop) switchWindow(w appWindow) {
-	hwnd := win.HWND(w.handle)
+	d.activation++
 	if !liveWindow(w) {
 		d.notify("该窗口已关闭")
 		d.signalWindows()
 		return
 	}
 	d.dismiss()
+	hwnd := win.HWND(w.handle)
+	previous := win.GetForegroundWindow()
 	if win.IsIconic(hwnd) {
 		ok, _, _ := showAsync.Call(w.handle, win.SW_RESTORE)
-		if ok == 0 {
-			d.notify("无法还原窗口，请从系统任务栏打开")
+		if ok == 0 && win.IsIconic(hwnd) {
+			d.notify("无法还原窗口，请用 Alt + Tab 切换")
+			d.signalWindows()
 			return
 		}
 	}
-	if win.SetForegroundWindow(hwnd) {
-		d.activity.remember(w.handle)
-	} else if !win.IsIconic(hwnd) {
-		d.notify("Windows 未允许切换到该窗口")
-	}
+	d.activateWindow(w, previous, d.activation, 0)
 	d.signalWindows()
+}
+
+// ShowWindowAsync 只表示请求已送出。短暂等待窗口还原，用户切到其他应用时停止尝试。
+func (d *desktop) activateWindow(w appWindow, previous win.HWND, request uint64, step int) {
+	if request != d.activation || d.panelOpen || d.menuOpen {
+		return
+	}
+	hwnd := win.HWND(w.handle)
+	front := win.GetForegroundWindow()
+	if step > 0 {
+		if !liveWindow(w) {
+			d.signalWindows()
+			return
+		}
+		if front != 0 && front != previous && front != hwnd && win.GetAncestor(front, win.GA_ROOTOWNER) != hwnd {
+			return
+		}
+	}
+	target := hwnd
+	if !win.IsWindowEnabled(hwnd) {
+		if dialog := win.GetWindow(hwnd, win.GW_ENABLEDPOPUP); dialog != 0 && win.IsWindowVisible(dialog) {
+			target = dialog
+		}
+	}
+	if !win.IsIconic(hwnd) && (front == target || win.SetForegroundWindow(target)) {
+		d.activity.remember(w.handle)
+		return
+	}
+	delays := [...]time.Duration{45, 100, 200, 300}
+	if step >= len(delays) {
+		d.notify("窗口未能切到前台，请用 Alt + Tab 切换")
+		return
+	}
+	time.AfterFunc(delays[step]*time.Millisecond, func() {
+		d.post(func() { d.activateWindow(w, previous, request, step+1) })
+	})
 }

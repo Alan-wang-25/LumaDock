@@ -10,6 +10,7 @@ import (
 type application struct {
 	ID, Name            string
 	pidl                []byte
+	parsingName         string
 	path                string
 	group               string
 	onTaskbar           bool

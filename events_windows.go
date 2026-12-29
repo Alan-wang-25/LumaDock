@@ -84,8 +84,25 @@ func (d *desktop) dockProc(h win.HWND, msg uint32, w, l uintptr) uintptr {
 			}
 			win.PostMessage(h, wmPlace, 0, 0)
 		}
-	case wmOpen, win.WM_HOTKEY:
-		if msg == win.WM_HOTKEY && w == restoreBarKey {
+	case wmOpen:
+		// 跨进程消息可能在窗口创建期间到达。将显示动作交给事件循环，避免重入半初始化的面板。
+		if d.closing() || win.PostMessage(h, wmShowPanel, 0, 0) == 0 {
+			return openBusy
+		}
+		return 1
+	case wmShowPanel:
+		// 双击程序只打开或唤起面板，连续的启动请求不会交替打开、关闭。
+		if d.closing() {
+			return 0
+		}
+		if d.panelOpen {
+			win.SetForegroundWindow(d.popup)
+		} else {
+			d.show(false)
+		}
+		return 0
+	case win.WM_HOTKEY:
+		if w == restoreBarKey {
 			d.changeTaskbar(false)
 			return 0
 		}

@@ -95,6 +95,7 @@ func (d *desktop) invalidate() {
 }
 
 func (d *desktop) show(settings bool) {
+	d.activation++
 	if settings {
 		d.autostart, d.startupError = readStartup()
 	}

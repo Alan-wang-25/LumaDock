@@ -1,4 +1,4 @@
-# LumaDock 0.2.4 user guide
+# LumaDock 0.2.6 user guide
 
 [中文使用说明](https://github.com/Alan-wang-25/LumaDock/blob/main/docs/使用说明.md) · The Chinese guide is also available as `README.txt` in the ZIP.
 
@@ -13,6 +13,26 @@ The app uses Simplified Chinese. This guide includes the labels you'll see on sc
 3. If you're upgrading, quit the old version with **Ctrl + Alt + Shift + Q** and wait for it to exit. Your pins and appearance settings carry over. If you previously enabled taskbar auto-hide in LumaDock, read the taskbar section below before upgrading.
 4. Extract the ZIP. Double-click `LumaDock-x64.exe` or `LumaDock-arm64.exe`. You can run it as a standard user without WebView2. Icons load in batches as Windows supplies them.
 5. Once the dock appears, you can move or delete the extracted folder. The launcher runs a copy from `%LOCALAPPDATA%\LumaDock\LumaDock.exe`. Press **Win + R**, paste that path and press **Enter** to start it again.
+
+## If a window does not appear
+
+- **Starting LumaDock again** brings up the launcher if LumaDock is already running. A quick restart may take a moment while the previous copy exits. If LumaDock reports that the running copy is unresponsive, press **Ctrl + Alt + Shift + Q** and reopen it.
+- **Clicking an app in the main section** checks its windows again. If the last used window has closed, LumaDock looks for another window of the same app before using the original shortcut. Yellow dots only restore existing windows.
+- **If a shortcut is missing**, open the launcher and press **F5**. If an update replaced the shortcut, pin the new entry from the launcher. If Windows restores a window behind another app, use **Alt + Tab** to switch to it.
+
+## Change the dock background
+
+Right-click any dock icon and choose **偏好设置** (Preferences). Find **Dock 背景** (Dock background) just below the icon size setting. Click a swatch to apply and save the style immediately. Your icon positions and sizes stay the same.
+
+| On-screen label | Appearance |
+| --- | --- |
+| 磨砂玻璃 (Frosted glass) | The default. Windows blurs the wallpaper behind the rounded dock while icons stay sharp. |
+| 纯透明 (Transparent) | Only icons and status dots remain. The dock has no border, background shadow or dividers. Clicks in the gaps pass through to the desktop or window underneath. |
+| 纯白 (White) | A solid white background with rounded corners and light gray dividers. |
+| 纯黑 (Black) | A solid black background with rounded corners and white dots under running apps. |
+| 经典灰 (Classic gray) | A translucent dark gray background. If you turned off frosted glass in an earlier version, this preserves that look. |
+
+If Windows blur is unavailable, Frosted glass uses a translucent, textured surface. Check **Settings → Personalization → Colors → Transparency effects** on Windows 11. Graphics drivers, Windows versions and remote sessions can affect the result.
 
 ## Find and organize apps
 
@@ -29,10 +49,10 @@ Click the four colored squares, the second icon from the left, or press **Ctrl +
 | Indicator | Click | Right-click |
 | --- | --- | --- |
 | No dot | Launch an app with no detected window. | See available pin or suggestion commands. |
-| Black dot in the main section | Return to the most recently used non-minimized window. If all windows are minimized, restore the most recently minimized one. | Choose from every window of this app. |
+| Black dot in the main section (white on a black background) | Return to the most recently used non-minimized window. If all windows are minimized, restore the most recently minimized one. | Choose from every window of this app. |
 | Yellow dot to the right of the Recycle Bin | Restore the most recently minimized window. | Choose from this app's minimized windows only. |
 
-For example, minimize a single WeChat window. Its original icon keeps the black dot and a second icon with a yellow dot appears on the right. Click either to restore the same window. The yellow icon disappears, and the black dot stays until you close the last window.
+For example, minimize a single WeChat window. Its original icon keeps its dot and a second icon with a yellow dot appears on the right. Click either to restore the same window. The yellow icon disappears, and the main icon keeps its dot until you close the last window.
 
 If you minimize several windows of one app, they share one yellow icon. Hover to see the title of a single window or the number of minimized windows. Right-click and select a title to restore a particular window. The menu marks the current window with a check, labels minimized windows **已最小化** and numbers identical titles. Each browser window uses its active tab's title.
 
@@ -54,8 +74,8 @@ Right-click the dock or tray icon and choose **偏好设置** (Preferences). You
 | --- | --- |
 | Dock 最大长度 | Maximum dock width. The default is 92% of the primary work area. Use − or + for 50–96%, or **自适应** for automatic sizing. |
 | 图标大小 | Preferred icon size. LumaDock removes suggestions first, then shrinks icons if space is still tight. |
+| Dock 背景 | Select frosted glass, transparent, white, black or classic gray. |
 | 自动补齐应用 | Fill spare space with suggested apps. Turning this off keeps running and minimized apps visible. |
-| 磨砂玻璃 | Use Windows background blur when available. Otherwise the dock uses a translucent, textured surface. |
 | 悬停放大 | Magnify nearby icons as you move the pointer. Pause over an icon to see its name, even with magnification off. |
 | 持续隐藏系统任务栏 | Keep Windows taskbars and the system tray hidden on all displays. See recovery steps below. |
 | 自动隐藏 Dock | Collapse LumaDock to a short handle when the pointer leaves. Move over the handle at the bottom center to bring it back. |
@@ -65,8 +85,6 @@ Right-click the dock or tray icon and choose **偏好设置** (Preferences). You
 | 退出微光 | Quit LumaDock and restore the previous taskbar settings. |
 
 On the first successful scan, LumaDock can pin up to eight apps. It prioritizes recognizable Windows taskbar shortcuts and then common installed apps. Suggestions use local app names and shortcuts. LumaDock leaves your Windows pins and usage history alone.
-
-If blur is unavailable, check **Settings → Personalization → Colors → Transparency effects** on Windows 11. Graphics drivers, Windows versions and remote sessions can affect the result.
 
 ## Start at sign-in
 
