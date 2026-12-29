@@ -1,0 +1,175 @@
+// 绘制应用面板和偏好设置，只为当前可见的四行应用准备图标。
+package main
+
+import (
+	"fmt"
+	"image/color"
+	"strconv"
+)
+
+const (
+	panelWidth  = 844
+	panelHeight = 578
+	columns     = 7
+	rows        = 4
+)
+
+type palette struct{ bg, ink, dim, line, chip, hover, accent color.RGBA }
+
+func (s *interfaceState) colors() palette {
+	if s.prefs.Dark {
+		return palette{rgb(0x20222b), rgb(0xf8f9ff), rgb(0xc4c6d0), rgb(0x434550), rgb(0x32343f), rgb(0x3b4154), rgb(0x385388)}
+	}
+	return palette{rgb(0xf6f7fb), rgb(0x222631), rgb(0x63697a), rgb(0xdedfe8), rgb(0xffffff), rgb(0xe8ebf3), rgb(0xd9e9ff)}
+}
+func (s *interfaceState) maxOffset() int { return max(0, (len(s.results)+columns-1)/columns-rows) }
+func (s *interfaceState) visible() []string {
+	if !s.panelOpen || s.options {
+		return nil
+	}
+	start := min(len(s.results), s.offset*columns)
+	return s.results[start:min(start+columns*rows, len(s.results))]
+}
+func (s *interfaceState) drawPanel(scale float64) {
+	c, p := &s.panel, s.colors()
+	c.start(panelWidth, panelHeight, scale)
+	c.round(c.Bounds(), 0, p.bg)
+	c.round(c.box(20, 59, 804, 1), 0, p.line)
+	if s.options {
+		s.drawOptions(p)
+		return
+	}
+	c.round(c.box(22, 19, 18, 18), 9, p.dim)
+	c.round(c.box(24, 21, 14, 14), 7, p.bg)
+	for i := 0; i < 8; i++ {
+		c.round(c.box(36+i, 33+i, 3, 3), 1, p.dim)
+	}
+	if s.query != "" {
+		r := c.box(743, 12, 36, 36)
+		c.bind(r, "clear", "")
+		c.text(r, "×", 23, p.dim, false)
+	}
+	c.bind(c.box(785, 9, 43, 42), "options", "")
+	c.round(c.box(795, 18, 23, 23), 12, p.dim)
+	c.round(c.box(797, 20, 19, 19), 10, p.bg)
+	for _, x := range []int{800, 805, 810} {
+		c.round(c.box(x, 28, 3, 3), 2, p.dim)
+	}
+	for i, group := range categories {
+		r := c.box(20+i*90, 70, 83, 28)
+		col, ink := p.chip, p.dim
+		if i == s.group {
+			col, ink = rgb(0x2479ed), rgb(0xffffff)
+		}
+		c.round(r, 11, col)
+		c.text(r, group, 14, ink, false)
+		c.bind(r, "category", strconv.Itoa(i))
+	}
+	c.round(c.box(20, 108, 804, 1), 0, p.line)
+	if len(s.results) == 0 {
+		message := "没有找到匹配的应用"
+		if s.busy {
+			message = "正在读取应用…"
+		}
+		c.text(c.box(34, 205, 776, 52), message, 16, p.dim, false)
+	}
+	firstRow := s.offset == 0 && s.first > 0
+	if firstRow {
+		c.round(c.box(20, 222, 804, 1), 0, p.line)
+	}
+	for i, id := range s.visible() {
+		row := i / columns
+		x, y := 19+(i%columns)*115, 117+row*108
+		if firstRow && row > 0 {
+			y += 6
+		}
+		tile := c.box(x+2, y, 110, 102)
+		c.bind(tile, "grid", id)
+		if s.selected == s.offset*columns+i {
+			c.round(tile, 15, p.accent)
+		} else if s.hovered.action == "grid" && s.hovered.id == id {
+			c.round(tile, 15, p.hover)
+		}
+		name := s.apps[id].Name
+		c.icon(c.box(x+27, y+9, 60, 60), id, name, s.icons[id])
+		c.text(c.box(x+3, y+75, 108, 21), name, 13, p.ink, false)
+	}
+	if m := s.maxOffset(); m > 0 {
+		h := max(32, 432*rows/(m+rows))
+		c.round(c.box(833, 115+s.offset*(432-h)/m, 6, h), 3, fade(p.dim, 145))
+		c.bind(c.box(825, 115, 19, 432), "scroll", "")
+	}
+}
+
+func (s *interfaceState) drawOptions(p palette) {
+	c := &s.panel
+	c.text(c.box(30, 6, 500, 48), "微光 · 偏好设置", 21, p.ink, true)
+	button := func(x, y, w int, action, name string, col color.RGBA) {
+		r := c.box(x, y, w, 36)
+		fill := p.chip
+		if s.hovered.action == action {
+			fill = p.hover
+		}
+		c.round(r, 11, fill)
+		c.text(r, name, 15, col, false)
+		c.bind(r, action, "")
+	}
+	button(730, 12, 85, "done", "完成", rgb(0x3785ed))
+	c.text(c.box(56, 71, 255, 36), "Dock 最大长度", 16, p.ink, true)
+	width := "自适应"
+	if s.prefs.DockWidth != 0 {
+		width = fmt.Sprintf("%d%%", s.prefs.DockWidth)
+	}
+	button(364, 71, 100, "compact", "自适应", p.ink)
+	button(476, 71, 116, "wide", "默认 92%", rgb(0x2884ee))
+	button(617, 71, 40, "shorten", "−", p.ink)
+	button(747, 71, 40, "lengthen", "+", p.ink)
+	c.text(c.box(657, 71, 90, 36), width, 15, p.ink, false)
+	c.text(c.box(56, 119, 360, 36), "图标大小", 16, p.ink, true)
+	button(617, 119, 40, "smaller", "−", p.ink)
+	button(747, 119, 40, "larger", "+", p.ink)
+	c.text(c.box(657, 119, 90, 36), fmt.Sprintf("%d px", s.prefs.Size), 15, p.dim, false)
+	glassHint := "开启后优先使用 Windows 背景模糊。"
+	if s.prefs.Frost {
+		glassHint = "当前使用半透明底板，可在系统设置中检查「透明效果」。"
+		if s.blurActive {
+			glassHint = "已请求 Windows 背景模糊，图标和文字保持清晰。"
+		}
+	}
+	for i, item := range []struct {
+		key, title, hint string
+		checked          bool
+	}{
+		{"fill", "自动补齐应用", "优先显示任务栏中可识别的应用，再补入本机常用软件。应用较少时底板会缩短。", s.prefs.AutoFill},
+		{"frost", "磨砂玻璃", glassHint, s.prefs.Frost},
+		{"zoom", "悬停放大", "图标随鼠标位置平滑放大，移开时逐渐回落。稍作停留可查看应用名。", s.prefs.Zoom},
+		{"taskbar", "自动隐藏系统任务栏", "影响所有屏幕。移到屏幕边缘可唤出，退出微光时恢复原设置。", s.prefs.AutoHideTaskbar},
+		{"auto", "自动隐藏 Dock", "离开 Dock 后收起，移到屏幕下方的短横线可唤出。", s.prefs.AutoHide},
+		{"dark", "深色应用面板", "切换启动器和偏好设置的外观。", s.prefs.Dark},
+	} {
+		y := 161 + 51*i
+		c.round(c.box(56, y, 732, 1), 0, p.line)
+		c.text(c.box(56, y+3, 620, 24), item.title, 16, p.ink, true)
+		c.text(c.box(56, y+26, 626, 21), item.hint, 13, p.dim, true)
+		x, bg := 744, rgb(0xa9adb9)
+		if item.checked {
+			x += 18
+			bg = rgb(0x237df4)
+		}
+		c.round(c.box(741, y+12, 46, 28), 14, bg)
+		c.round(c.box(x, y+15, 22, 22), 11, rgb(0xffffff))
+		c.bind(c.box(56, y, 732, 51), item.key, "")
+	}
+	c.round(c.box(56, 467, 732, 1), 0, p.line)
+	hotkey := "Ctrl + Alt + 空格"
+	if !s.hotkey {
+		hotkey = "快捷键已被占用"
+	}
+	c.text(c.box(56, 470, 732, 40), "打开面板    "+hotkey+"            退出微光    Ctrl + Alt + Shift + Q", 14, p.dim, true)
+	refresh := "刷新应用"
+	if s.busy {
+		refresh = "刷新中…"
+	}
+	button(56, 519, 130, "refresh", refresh, p.ink)
+	button(657, 519, 130, "quit", "退出微光", rgb(0xe24d59))
+}

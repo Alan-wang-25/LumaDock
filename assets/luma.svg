@@ -1,0 +1,15 @@
+<!-- 微光的程序和托盘图标，四块彩色的应用磁贴。 -->
+<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" width="128" height="128">
+  <defs>
+    <linearGradient id="a" x2=".3" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e5ebfa"/></linearGradient>
+    <linearGradient id="b" x2=".25" y2="1"><stop stop-color="#5dd8ff"/><stop offset="1" stop-color="#1574ff"/></linearGradient>
+    <linearGradient id="c" x2=".6" y2="1"><stop stop-color="#ffbd6a"/><stop offset="1" stop-color="#ff5968"/></linearGradient>
+    <linearGradient id="d" x2=".2" y2="1"><stop stop-color="#6deecb"/><stop offset="1" stop-color="#00b99a"/></linearGradient>
+    <linearGradient id="e" x2=".2" y2="1"><stop stop-color="#bd90ff"/><stop offset="1" stop-color="#7250ed"/></linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="30" fill="url(#a)" stroke="white" stroke-width="2"/>
+  <rect x="20" y="20" width="40" height="40" rx="11" fill="url(#b)"/>
+  <rect x="68" y="20" width="40" height="40" rx="11" fill="url(#c)"/>
+  <rect x="20" y="68" width="40" height="40" rx="11" fill="url(#d)"/>
+  <rect x="68" y="68" width="40" height="40" rx="11" fill="url(#e)"/>
+</svg>

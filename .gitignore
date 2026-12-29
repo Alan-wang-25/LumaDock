@@ -1,0 +1,10 @@
+/dist/
+/tmp/
+*.syso
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# 仅用于本地排查图标边缘的截图样本
+/docs/dock-detail.png
+/docs/icon-comparison.png

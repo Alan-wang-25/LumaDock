@@ -1,0 +1,30 @@
+<!-- 仅用于浏览器预览的抽象山景，不修改 Windows 壁纸。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1=".2" y1="0" x2=".7" y2=".7">
+      <stop stop-color="#638bee"/><stop offset=".51" stop-color="#c4c7ff"/><stop offset=".85" stop-color="#ffc2bf"/><stop offset="1" stop-color="#ffe1b8"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1=".25" y1=".1" x2=".72" y2=".55">
+      <stop stop-color="#6777ee"/><stop offset=".6" stop-color="#b3a0ec"/><stop offset="1" stop-color="#ff997d"/>
+    </linearGradient>
+    <linearGradient id="water" x2=".1" y2="1">
+      <stop stop-color="#6dc2ff"/><stop offset=".4" stop-color="#286cf9"/><stop offset="1" stop-color="#203bdc"/>
+    </linearGradient>
+    <linearGradient id="far" x1=".65" y1="0" x2=".34" y2=".9">
+      <stop stop-color="#ffc1ac"/><stop offset=".2" stop-color="#f485a2"/><stop offset=".62" stop-color="#9462cb"/><stop offset="1" stop-color="#4331b8"/>
+    </linearGradient>
+    <linearGradient id="silk" x1="0" y1=".1" x2=".75" y2=".6">
+      <stop stop-color="#4144b8"/><stop offset=".43" stop-color="#2c75e6"/><stop offset="1" stop-color="#55d8ed"/>
+    </linearGradient>
+    <linearGradient id="night" x1=".4" y1=".1" x2=".5" y2="1">
+      <stop stop-color="#4943cf"/><stop offset=".64" stop-color="#19166a"/><stop offset="1" stop-color="#131345"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1600V1000H0Z"/>
+  <path fill="url(#ridge)" d="M0 186C235 200 286 480 762 481S1440 227 1600 220V1000H0Z"/>
+  <path fill="url(#far)" d="M0 602C260 508 498 640 969 500S1304 197 1600 138V1000H0Z"/>
+  <path fill="url(#silk)" d="M0 306C219 366 324 622 868 570S1370 352 1600 424V1000H0Z"/>
+  <path fill="url(#water)" d="M0 413C260 490 217 701 812 699S1405 517 1600 520V1000H0Z"/>
+  <path fill="url(#night)" d="M0 944C371 784 683 880 1030 826S1332 609 1600 618V1000H0Z"/>
+  <path fill="url(#silk)" d="M0 670C256 693 422 998 985 965S1448 927 1600 855V1000H0Z"/>
+</svg>

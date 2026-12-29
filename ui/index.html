@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- 浏览器交互预览，使用示例图标。Windows 程序独立使用原生窗口。 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; base-uri 'none'; form-action 'none'">
+  <title>微光 LumaDock</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <template id="launcherArt"><!-- launcher --></template>
+  <section id="panel" aria-label="应用程序" hidden>
+    <header>
+      <svg class="searchIcon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.4"/><path d="m15.6 15.6 5.5 5.5"/></svg>
+      <input id="search" placeholder="应用程序" aria-label="搜索应用程序" autocomplete="off" spellcheck="false">
+      <button id="clear" aria-label="清空搜索" hidden>×</button>
+      <button id="more" aria-label="偏好设置" title="偏好设置"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8 12h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.5"/></svg></button>
+    </header>
+    <nav id="categories" aria-label="应用分类"></nav>
+    <main id="list">
+      <div id="pins" class="grid"></div>
+      <div id="apps" class="grid"></div>
+      <div id="empty" hidden></div>
+    </main>
+    <aside id="options" hidden>
+      <div class="head"><strong>微光 · 偏好设置</strong><button id="done">完成</button></div>
+      <label>Dock 最大长度<input id="width" type="range" min="50" max="96" step="2"><output id="widthLabel"></output></label>
+      <label>图标大小<input id="size" type="range" min="36" max="72" step="2"><output id="sizeLabel"></output></label>
+      <label>自动补齐应用<input id="autoFill" type="checkbox"></label>
+      <label>磨砂玻璃<input id="frost" type="checkbox"></label>
+      <label>悬停放大<input id="zoom" type="checkbox"></label>
+      <label>自动隐藏系统任务栏<input id="autoHideTaskbar" type="checkbox" aria-describedby="taskbarHint"></label>
+      <p id="taskbarHint">影响所有屏幕。移到屏幕边缘可唤出任务栏，退出微光时恢复原设置。</p>
+      <label>自动隐藏 Dock<input id="autoHide" type="checkbox"></label>
+      <label>深色应用面板<input id="dark" type="checkbox"></label>
+      <div>打开应用程序<span id="hotkey"></span></div>
+      <p>右击应用可固定到 Dock，拖动已固定的图标可调整顺序。</p>
+      <div class="actions"><button id="refresh">刷新应用</button><button id="quit">退出微光</button></div>
+    </aside>
+  </section>
+  <div id="handle" hidden></div>
+  <div id="dock" role="toolbar" aria-label="Dock"></div>
+  <div id="tooltip" hidden></div>
+  <div id="menu" hidden></div>
+  <div id="toast" role="status" hidden></div>
+  <script src="icons.js"></script>
+  <script src="demo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
