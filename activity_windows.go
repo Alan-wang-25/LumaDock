@@ -193,6 +193,7 @@ func (d *desktop) listenWindows() func() {
 				d.lastForeground = h
 				d.confirmLaunchFocus(h)
 				d.activity.remember(uintptr(h))
+				win.PostMessage(d.hwnd, wmCheckScreen, 0, 0)
 			}
 			if event == win.EVENT_OBJECT_SHOW || event == win.EVENT_SYSTEM_FOREGROUND {
 				d.keepTaskbarsHidden(h)

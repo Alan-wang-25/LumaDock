@@ -1,4 +1,4 @@
-// 微光的原生 Windows 入口，管理单实例、窗口消息和应用生命周期。
+// 微光的原生 Windows 入口，管理单实例、桌面窗口、工作区预留和快捷键。
 package main
 
 import (
@@ -15,29 +15,39 @@ import (
 )
 
 const (
-	title           = "微光 LumaDock"
-	windowClass     = "LumaDock.Desktop.1"
-	wmTray          = win.WM_APP + 1
-	wmRun           = win.WM_APP + 2
-	wmOpen          = win.WM_APP + 3
-	wmPlace         = win.WM_APP + 4
-	wmStop          = win.WM_APP + 5
-	wmHoverFrame    = win.WM_APP + 6
-	wmShowPanel     = win.WM_APP + 7
-	openBusy        = 2 // 旧版收到 wmOpen 返回 0，保留为成功
-	visibilityTimer = 1
-	relayoutTimer   = 2
-	hideTimer       = 3
-	iconTimer       = 5
-	releaseTimer    = 6
-	noticeTimer     = 7
-	barRetryTimer   = 8
-	dockLeaveTimer  = 9
+	title            = "微光 LumaDock"
+	windowClass      = "LumaDock.Desktop.1"
+	wmTray           = win.WM_APP + 1
+	wmRun            = win.WM_APP + 2
+	wmOpen           = win.WM_APP + 3
+	wmPlace          = win.WM_APP + 4
+	wmStop           = win.WM_APP + 5
+	wmHoverFrame     = win.WM_APP + 6
+	wmShowPanel      = win.WM_APP + 7
+	wmAppBar         = win.WM_APP + 8
+	wmCheckScreen    = win.WM_APP + 9
+	focusKey         = 4
+	openBusy         = 2 // 旧版收到 wmOpen 返回 0，保留为成功
+	visibilityTimer  = 1
+	relayoutTimer    = 2
+	hideTimer        = 3
+	iconTimer        = 5
+	releaseTimer     = 6
+	noticeTimer      = 7
+	barRetryTimer    = 8
+	dockLeaveTimer   = 9
+	barPositionTimer = 10
+	barUpdateTimer   = 11
+	radioTimer       = 12
 )
 
 type desktop struct {
 	interfaceState
 	glass                                      backdrop
+	top                                        statusBar
+	bottom                                     reservedBar
+	explorer                                   int
+	focusMode, focusHotkey                     bool
 	frames                                     hoverClock
 	hwnd, popup, edit                          win.HWND
 	dockBitmap, panelBitmap                    bitmap
@@ -102,6 +112,7 @@ func main() {
 	d.icons = builtinIcons()
 	d.taskbarRestart = win.RegisterWindowMessage(wide("TaskbarCreated"))
 	d.createWindows()
+	d.startBar()
 	d.refreshGlass()
 	d.listenQuit()
 	d.addTray()
@@ -109,6 +120,11 @@ func main() {
 	d.hotkey = ok != 0
 	if d.hotkey {
 		defer unregisterHotKey.Call(uintptr(d.hwnd), 1)
+	}
+	ok, _, _ = registerHotKey.Call(uintptr(d.hwnd), focusKey, 0x4007, 'F')
+	d.focusHotkey = ok != 0
+	if d.focusHotkey {
+		defer unregisterHotKey.Call(uintptr(d.hwnd), focusKey)
 	}
 	win.SetTimer(d.hwnd, visibilityTimer, 150, 0)
 	d.install(builtins(), false)
@@ -160,7 +176,7 @@ func (d *desktop) createWindows() {
 			fail("无法注册窗口。")
 		}
 		h := win.CreateWindowEx(win.WS_EX_TOOLWINDOW|win.WS_EX_TOPMOST|extra, wc.LpszClassName, wide(title), win.WS_POPUP|style, 0, 0, 1, 1, 0, 0, instance, nil)
-		if h == 0 && name != "LumaDock.Glass.1" {
+		if h == 0 && (name == windowClass || name == "LumaDock.Launcher.1") {
 			fail("无法创建桌面窗口。")
 		}
 		return h
@@ -169,6 +185,17 @@ func (d *desktop) createWindows() {
 	d.glass.hwnd = create("LumaDock.Glass.1", syscall.NewCallback(win.DefWindowProc), noRedirectionBitmap|win.WS_EX_NOACTIVATE|win.WS_EX_TRANSPARENT, 0)
 	d.hwnd = create(windowClass, syscall.NewCallback(d.dockProc), win.WS_EX_LAYERED|win.WS_EX_NOACTIVATE, 0)
 	d.popup = create("LumaDock.Launcher.1", syscall.NewCallback(d.panelProc), 0, win.WS_CLIPCHILDREN)
+	d.top.hwnd = create("LumaDock.Status.1", syscall.NewCallback(d.barProc), win.WS_EX_LAYERED|win.WS_EX_NOACTIVATE, 0)
+	d.top.popup = create("LumaDock.Controls.1", syscall.NewCallback(d.statusPopProc), 0, 0)
+	d.top.backdrop.hwnd = create("LumaDock.StatusGlass.1", syscall.NewCallback(win.DefWindowProc), noRedirectionBitmap|win.WS_EX_NOACTIVATE|win.WS_EX_TRANSPARENT, 0)
+	d.bottom.hwnd = create("LumaDock.DockSpace.1", syscall.NewCallback(d.spaceProc), win.WS_EX_NOACTIVATE|win.WS_EX_TRANSPARENT|win.WS_EX_LAYERED, 0)
+	if h := d.bottom.hwnd; h != 0 {
+		// LWA_ALPHA，整个占位窗口完全透明，鼠标穿透到底层桌面。
+		if ok, _, _ := user32.NewProc("SetLayeredWindowAttributes").Call(uintptr(h), 0, 0, 2); ok == 0 {
+			win.DestroyWindow(h)
+			d.bottom.hwnd = 0
+		}
+	}
 	d.edit = win.CreateWindowEx(0, wide("EDIT"), nil, win.WS_CHILD|win.ES_AUTOHSCROLL, 0, 0, 1, 1, d.popup, 1, instance, nil)
 	if d.edit == 0 {
 		fail("无法创建搜索框。")

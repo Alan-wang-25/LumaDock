@@ -98,6 +98,9 @@ func (d *desktop) changeTaskbar(enable bool) {
 		d.barMu.Unlock()
 		d.post(func() {
 			d.changingBar = false
+			d.top.taskbarHidden = enable && err == nil
+			// 系统任务栏恢复或隐藏时，屏幕分辨率没变，底栏可用的位置会改变。
+			d.positionBar(true)
 			// 登录或重启 Explorer 时，任务栏窗口可能还未创建。仅重试用户曾开启的隐藏选项。
 			if err != nil && enable && d.prefs.AutoHideTaskbar && d.barRetries < 3 {
 				d.barRetries++

@@ -1,4 +1,4 @@
-// 将桌面窗口映射到应用，区分普通窗口与最小化窗口，动态入口不写入固定项。
+// 将桌面窗口映射到应用，识别最小化、占满工作区和全屏状态，动态入口不写入固定项。
 package main
 
 import (
@@ -82,6 +82,32 @@ func (w windowTraits) isApplication() bool {
 
 func coversWorkArea(frame, work image.Rectangle, tolerance int) bool {
 	return !frame.Empty() && !work.Empty() && work.Inset(tolerance).In(frame)
+}
+
+type windowMode uint8
+
+const (
+	windowNormal windowMode = iota
+	windowFilled
+	windowOverDock
+	windowFullscreen
+)
+
+// 任务栏和顶栏都隐藏时，工作区可能和屏幕一样大。最大化窗口的隐形边框还会超出屏幕。
+// 结合客户区和系统最大化样式，避免把 Word 等普通办公窗口当成全屏游戏。
+func windowCoverage(frame, client, work, monitor, reserved image.Rectangle, tolerance int, maximizedFrame bool) windowMode {
+	if coversWorkArea(frame, monitor, tolerance) && (client.Empty() || coversWorkArea(client, monitor, tolerance)) &&
+		!(maximizedFrame && coversWorkArea(work, monitor, tolerance)) {
+		return windowFullscreen
+	}
+	if coversWorkArea(frame, work, tolerance) {
+		// 部分应用自行计算最大化尺寸。允许系统边框越界，只有内容明显侵占 Dock 才启用底边唤出。
+		if reserved.Empty() || !client.Empty() && client.Max.Y > reserved.Min.Y+4*tolerance {
+			return windowOverDock
+		}
+		return windowFilled
+	}
+	return windowNormal
 }
 
 func programStem(path string) string {

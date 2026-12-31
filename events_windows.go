@@ -1,4 +1,4 @@
-// 分发托盘、悬浮栏、应用面板和输入框消息，窗口线程不等待 Shell 操作。
+// 分发托盘、专注模式快捷键、上下栏和应用面板消息，窗口线程不等待 Shell 操作。
 package main
 
 import (
@@ -30,6 +30,16 @@ func (d *desktop) timer(id uintptr) {
 		return
 	case relayoutTimer:
 		d.place()
+	case barUpdateTimer:
+		d.updateBar(false)
+		return
+	case radioTimer:
+		d.checkRadioPermission()
+		return
+	case barPositionTimer:
+		win.KillTimer(d.hwnd, id)
+		d.positionBar(true)
+		return
 	case dockLeaveTimer:
 		d.leaveDock()
 	case barRetryTimer:
@@ -41,7 +51,7 @@ func (d *desktop) timer(id uintptr) {
 	case releaseTimer:
 		d.releaseIdle()
 	case hideTimer:
-		if d.prefs.AutoHide && !d.panelOpen && !d.menuOpen && !d.dragging && d.hovered.action != "dock" && len(d.launches) == 0 {
+		if d.prefs.AutoHide && d.revealUntil.IsZero() && !d.panelOpen && !d.menuOpen && !d.dragging && d.hovered.action != "dock" && len(d.launches) == 0 {
 			d.collapsed = true
 			d.repaintDock()
 		}
@@ -77,6 +87,10 @@ func (d *desktop) dockProc(h win.HWND, msg uint32, w, l uintptr) uintptr {
 		return 0
 	case d.taskbarRestart:
 		if d.tray.HWnd != 0 {
+			d.explorer++
+			d.bottom.failed = false
+			d.top.failed = false
+			d.top.taskbarHidden = false
 			d.addTray()
 			if d.prefs.AutoHideTaskbar {
 				d.barRetries = 0
@@ -102,6 +116,10 @@ func (d *desktop) dockProc(h win.HWND, msg uint32, w, l uintptr) uintptr {
 		}
 		return 0
 	case win.WM_HOTKEY:
+		if w == focusKey && d.focusHotkey {
+			d.toggleFocus()
+			return 0
+		}
 		if w == restoreBarKey {
 			d.changeTaskbar(false)
 			return 0
@@ -115,12 +133,26 @@ func (d *desktop) dockProc(h win.HWND, msg uint32, w, l uintptr) uintptr {
 		win.PostMessage(h, wmPlace, 0, 0)
 	case wmPlace:
 		d.refreshGlass()
+		if d.top.visible {
+			d.top.refreshBlur(d.prefs.TopGlass)
+			d.placeBarBlur()
+		}
 		d.place()
 		return 0
+	case wmCheckScreen:
+		d.visibility()
+		d.updateBar(false)
+		return 0
+	case win.WM_POWERBROADCAST, win.WM_TIMECHANGE:
+		d.updateBar(false)
 	case win.WM_CLOSE:
 		d.quit()
 		return 0
 	case wmStop:
+		d.top.destroy()
+		if d.bottom.hwnd != 0 {
+			win.DestroyWindow(d.bottom.hwnd)
+		}
 		if d.frames.timer != nil {
 			d.frames.timer.Stop()
 		}

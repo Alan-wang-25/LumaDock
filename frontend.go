@@ -56,8 +56,11 @@ type canvas struct {
 
 func (c *canvas) px(v int) int { return int(math.Round(float64(v) * c.scale)) }
 func (c *canvas) start(w, h int, scale float64) {
+	c.startPixels(int(math.Round(float64(w)*scale)), int(math.Round(float64(h)*scale)), scale)
+}
+func (c *canvas) startPixels(w, h int, scale float64) {
 	c.scale = scale
-	r := image.Rect(0, 0, c.px(w), c.px(h))
+	r := image.Rect(0, 0, w, h)
 	if c.RGBA == nil || c.Bounds() != r {
 		c.RGBA = image.NewRGBA(r)
 	} else {

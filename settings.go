@@ -1,4 +1,4 @@
-// 管理本地偏好与 Dock 背景，兼容旧版磨砂开关并原子保存配置。
+// 管理本地偏好、顶部状态栏与 Dock 背景，兼容旧版配置并原子保存。
 package main
 
 import (
@@ -51,10 +51,17 @@ type preferences struct {
 	Zoom            bool
 	AutoHide        bool
 	AutoHideTaskbar bool
+	TopBar          string
+	TopGlass        bool
+	HideBattery     bool
+}
+
+func (p preferences) showTopBar(taskbarHidden bool) bool {
+	return p.TopBar == "always" || p.TopBar == "auto" && taskbarHidden
 }
 
 func readPrefs(path string) preferences {
-	defaults := preferences{Size: 58, DockWidth: 92, Background: styleGlass, Zoom: true, AutoFill: true}
+	defaults := preferences{Size: 58, DockWidth: 92, Background: styleGlass, Zoom: true, AutoFill: true, TopBar: "auto"}
 	data, err := os.ReadFile(path)
 	p := defaults
 	// 单独解析背景，未知样式或类型错误不影响用户的固定项和其他设置。
@@ -65,6 +72,9 @@ func readPrefs(path string) preferences {
 	}{preferences: &p, Frost: true}
 	if err != nil || json.Unmarshal(data, &saved) != nil || !p.valid() {
 		return defaults
+	}
+	if p.TopBar != "always" && p.TopBar != "off" {
+		p.TopBar = "auto"
 	}
 	if saved.Background == nil {
 		if !saved.Frost {

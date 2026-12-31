@@ -1,4 +1,4 @@
-// 绘制应用面板和偏好设置，提供带色样的 Dock 背景选择器。
+// 绘制应用面板和偏好设置，管理 Dock 背景及顶部状态栏的显示方式。
 package main
 
 import (
@@ -178,7 +178,7 @@ func (s *interfaceState) drawBackgroundPicker(y int, p palette) {
 func (s *interfaceState) drawOptions(p palette) {
 	c := &s.panel
 	c.text(c.box(30, 6, 500, 48), "微光 · 偏好设置", 21, p.ink, true)
-	c.text(c.box(201, 8, 120, 46), "v0.2.6", 13, p.dim, true)
+	c.text(c.box(201, 8, 120, 46), "v0.3.3", 13, p.dim, true)
 	button := func(x, y, w int, action, name string, col color.RGBA) {
 		r := c.box(x, y, w, 36)
 		fill := p.chip
@@ -205,6 +205,32 @@ func (s *interfaceState) drawOptions(p palette) {
 	button(747, 119, 40, "larger", "+", p.ink)
 	c.text(c.box(657, 119, 90, 36), fmt.Sprintf("%d px", s.prefs.Size), 15, p.dim, false)
 	s.drawBackgroundPicker(159, p)
+	c.round(c.box(56, 203, 732, 1), 0, p.line)
+	c.text(c.box(56, 204, 220, 23), "顶部状态栏", 16, p.ink, true)
+	c.text(c.box(56, 226, 260, 19), "跟随模式仅在微光隐藏任务栏后显示。", 13, p.dim, true)
+	for _, opt := range []struct {
+		x, w              int
+		action, id, label string
+		selected          bool
+	}{
+		{322, 110, "topMode", "auto", "跟随任务栏", s.prefs.TopBar == "auto"},
+		{440, 94, "topMode", "always", "始终显示", s.prefs.TopBar == "always"},
+		{542, 66, "topMode", "off", "关闭", s.prefs.TopBar == "off"},
+		{635, 72, "topStyle", "black", "纯黑", !s.prefs.TopGlass},
+		{715, 72, "topStyle", "glass", "磨砂", s.prefs.TopGlass},
+	} {
+		r := c.box(opt.x, 208, opt.w, 34)
+		fill, ink := p.chip, p.ink
+		if opt.selected {
+			fill, ink = rgb(0x237df4), rgb(0xffffff)
+		} else if s.hovered.action == opt.action && s.hovered.id == opt.id {
+			fill = p.hover
+		}
+		c.round(r, 10, fill)
+		c.text(r, opt.label, 15, ink, false)
+		c.bind(r, opt.action, opt.id)
+	}
+	c.round(c.box(621, 213, 1, 24), 0, p.line)
 	startupHint := "登录当前 Windows 账户时自动启动微光。"
 	taskbarHint := "隐藏所有屏幕的任务栏和托盘。移到边缘不会唤出，退出微光时恢复。"
 	if s.prefs.AutoHideTaskbar {
@@ -223,11 +249,11 @@ func (s *interfaceState) drawOptions(p palette) {
 		{"fill", "自动补齐应用", "优先显示任务栏中可识别的应用，再补入本机常用软件。应用较少时底板会缩短。", s.prefs.AutoFill},
 		{"zoom", "悬停放大", "图标随鼠标位置平滑放大，移开时逐渐回落。稍作停留可查看应用名。", s.prefs.Zoom},
 		{"taskbar", "持续隐藏系统任务栏", taskbarHint, s.prefs.AutoHideTaskbar},
-		{"auto", "自动隐藏 Dock", "离开 Dock 后收起，移到屏幕下方的短横线可唤出。", s.prefs.AutoHide},
+		{"auto", "自动隐藏 Dock", "关闭时 Dock 常驻，最大化窗口停在上方。开启后移到工作区底边唤出。", s.prefs.AutoHide},
 		{"startup", "开机自启动", startupHint, s.autostart},
 		{"dark", "深色应用面板", "切换启动器和偏好设置的外观。", s.prefs.Dark},
 	} {
-		y := 203 + 44*i
+		y := 247 + 44*i
 		c.round(c.box(56, y, 732, 1), 0, p.line)
 		c.text(c.box(56, y+1, 620, 23), item.title, 16, p.ink, true)
 		c.text(c.box(56, y+23, 650, 19), item.hint, 13, p.dim, true)
@@ -240,16 +266,16 @@ func (s *interfaceState) drawOptions(p palette) {
 		c.round(c.box(x, y+11, 22, 22), 11, rgb(0xffffff))
 		c.bind(c.box(56, y, 732, 44), item.key, "")
 	}
-	c.round(c.box(56, 467, 732, 1), 0, p.line)
+	c.round(c.box(56, 511, 732, 1), 0, p.line)
 	hotkey := "Ctrl + Alt + 空格"
 	if !s.hotkey {
 		hotkey = "快捷键已被占用"
 	}
-	c.text(c.box(56, 470, 732, 40), "打开面板    "+hotkey+"            退出微光    Ctrl + Alt + Shift + Q", 14, p.dim, true)
+	c.text(c.box(193, 527, 457, 36), "打开面板  "+hotkey+"      退出  Ctrl + Alt + Shift + Q", 13, p.dim, false)
 	refresh := "刷新应用"
 	if s.busy {
 		refresh = "刷新中…"
 	}
-	button(56, 519, 130, "refresh", refresh, p.ink)
-	button(657, 519, 130, "quit", "退出微光", rgb(0xe24d59))
+	button(56, 527, 130, "refresh", refresh, p.ink)
+	button(657, 527, 130, "quit", "退出微光", rgb(0xe24d59))
 }

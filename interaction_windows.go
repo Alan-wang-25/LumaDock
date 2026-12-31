@@ -1,4 +1,4 @@
-// 原生鼠标交互、应用拖放排序和右键菜单。
+// 原生鼠标交互、应用拖放排序、专注模式和右键菜单。
 package main
 
 import (
@@ -127,6 +127,9 @@ func (d *desktop) contextMenu(t target) {
 		name = "恢复原任务栏设置"
 	}
 	add(name, func() { d.changeTaskbar(!d.prefs.AutoHideTaskbar) })
+	if d.focusHotkey {
+		add(focusMenuLabel, d.toggleFocus)
+	}
 	add("偏好设置", func() { d.show(true) })
 	add("退出微光", d.quit)
 	d.menuOpen = true
@@ -296,6 +299,22 @@ func (d *desktop) click(t target) {
 		return
 	case "zoom":
 		d.prefs.Zoom = !d.prefs.Zoom
+	case "topMode":
+		d.prefs.TopBar = t.id
+		d.top.retries = 0
+		d.top.failed = false
+		d.positionBar(true)
+	case "topStyle":
+		glass := t.id == "glass"
+		if glass == d.prefs.TopGlass {
+			return
+		}
+		d.prefs.TopGlass = glass
+		if d.top.visible {
+			d.top.refreshBlur(d.prefs.TopGlass)
+			d.repaintBar()
+			d.placeBarBlur()
+		}
 	case "background":
 		style := dockStyle(t.id)
 		if !style.valid() || style == d.prefs.Background {
@@ -323,6 +342,8 @@ func (d *desktop) click(t target) {
 		d.prefs.AutoFill = !d.prefs.AutoFill
 	case "auto":
 		d.prefs.AutoHide = !d.prefs.AutoHide
+		d.collapsed = false
+		d.bottom.failed = false
 	case "startup":
 		d.changeStartup()
 		return
@@ -345,5 +366,6 @@ func (d *desktop) click(t target) {
 		return
 	}
 	d.save()
+	d.positionBar(false)
 	d.redraw()
 }

@@ -1,4 +1,4 @@
-// 使用桌面合成器在图标层下方显示磨砂底板，限制模糊面积并跟随 Dock 隐藏。
+// 在 Dock 的实际位置绘制磨砂底板，限制模糊面积并与图标层同步显隐。
 package main
 
 import (
@@ -82,7 +82,8 @@ func (d *desktop) syncGlass() {
 		return
 	}
 	w, h := d.dockBitmap.w, d.dockBitmap.h
-	origin := image.Pt((int(d.work.Left+d.work.Right)-w)/2, int(d.work.Bottom)-h)
+	area := d.dockArea()
+	origin := image.Pt((int(area.Left+area.Right)-w)/2, int(area.Bottom)-h)
 	r := d.dock.blurBounds(d.plate).Add(origin)
 	if b.shown && r == b.bounds {
 		return

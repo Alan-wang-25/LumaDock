@@ -1,10 +1,11 @@
-// 计算悬浮栏布局、图标动画与点击区域，并为各类底板绘制分隔线和状态点。
+// 计算悬浮栏布局、底边唤出范围、图标动画与点击区域，绘制分隔线和状态点。
 package main
 
 import (
 	"image"
 	"math"
 	"slices"
+	"time"
 	"unicode/utf8"
 )
 
@@ -27,6 +28,7 @@ type interfaceState struct {
 	dropID                                      string
 	dock, panel                                 canvas
 	plate                                       image.Rectangle
+	revealUntil                                 time.Time
 	blurActive                                  bool
 	autostart                                   bool
 	restoreHotkey                               bool
@@ -35,6 +37,54 @@ type interfaceState struct {
 	motion                                      dockMotion
 	backing                                     dockBackground
 	rest                                        [maxDockItems]dockSprite
+}
+
+// 底板在图标高度之外还需要上下内边距 28 和离屏幕底边的间距 10。
+const dockPlateExtra = 38
+
+// 按用户选定的常规尺寸留出固定空间，动画、应用增减和临时缩小图标都不改变工作区。
+func (p preferences) dockReservation(scale float64) int32 {
+	if p.AutoHide {
+		return 0
+	}
+	return int32(math.Ceil(float64(p.Size+dockPlateExtra+6) * scale))
+}
+
+// 工作区底边可能在系统任务栏上方，持续隐藏任务栏时还可能与屏幕底边相差几个像素。
+func dockEdge(work, monitor image.Rectangle, scale float64) image.Rectangle {
+	strip := work.Intersect(monitor)
+	if strip.Empty() {
+		return image.Rectangle{}
+	}
+	strip.Min.Y = max(strip.Min.Y, strip.Max.Y-int(math.Ceil(4*scale)))
+	if monitor.Max.Y-strip.Max.Y <= 8 {
+		strip.Max.Y = monitor.Max.Y
+	}
+	return strip
+}
+
+// 已唤出后，底板、图标之间的透明空隙、放大图标和底板下方都属于停留范围。
+func (s *interfaceState) overDock(pt image.Point, work image.Rectangle) bool {
+	if s.plate.Empty() {
+		return false
+	}
+	origin := image.Pt((work.Min.X+work.Max.X-s.dock.Bounds().Dx())/2, work.Max.Y-s.dock.Bounds().Dy())
+	local := pt.Sub(origin)
+	area := s.plate
+	area.Max.Y = s.dock.Bounds().Max.Y
+	return local.In(area) || s.dockHit(local).action == "dock"
+}
+
+// 仅底边可从隐藏状态唤出。短暂延时允许指针从底边移入图标，并穿过菜单间隙。
+func (s *interfaceState) edgeReveal(now time.Time, atEdge, over bool) bool {
+	if atEdge || s.dragging || s.pressed.action == "dock" || !s.revealUntil.IsZero() && over {
+		s.revealUntil = now.Add(600 * time.Millisecond)
+	}
+	if !now.Before(s.revealUntil) {
+		s.revealUntil = time.Time{}
+		return false
+	}
+	return true
 }
 
 func (s *interfaceState) syncPins() {
@@ -180,7 +230,7 @@ func (s *interfaceState) drawDock(width int, scale float64) {
 	}
 	c.start(w, h, scale)
 	x := (w - bar) / 2
-	y := h - 38 - size
+	y := h - dockPlateExtra - size
 	plate := c.box(x, y, bar, size+28)
 	if plate != s.plate {
 		s.resetHover()

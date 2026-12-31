@@ -1,4 +1,4 @@
-// 从用户目录运行，提供不依赖主窗口和资源管理器的退出通道。
+// 从用户目录运行，提供独立退出通道，清理上下栏的预留空间并恢复任务栏。
 package main
 
 import (
@@ -126,7 +126,20 @@ func (d *desktop) quit() {
 	d.quitOnce.Do(func() {
 		close(d.stopping)
 		time.AfterFunc(2*time.Second, func() { os.Exit(0) })
-		win.PostMessage(d.hwnd, wmStop, 0, 0)
+		// 上下栏并行注销，在窗口销毁前共用同一等待期限。
+		go func() {
+			timer := time.NewTimer(700 * time.Millisecond)
+			defer timer.Stop()
+			for _, stopped := range []chan struct{}{d.top.stopped, d.bottom.stopped} {
+				select {
+				case <-stopped:
+				case <-timer.C:
+					win.PostMessage(d.hwnd, wmStop, 0, 0)
+					return
+				}
+			}
+			win.PostMessage(d.hwnd, wmStop, 0, 0)
+		}()
 		go func() {
 			finishWithin(1500*time.Millisecond,
 				func() {

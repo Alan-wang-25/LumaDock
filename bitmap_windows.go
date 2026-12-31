@@ -82,12 +82,23 @@ func (b *bitmap) paint(c *canvas, alpha bool) bool {
 
 	if alpha && len(c.labels) > 0 {
 		flushGDI.Call()
-		// GDI 写入文字时会清零 alpha；文字背景均为不透明色。
+		// GDI 会清零文字的 alpha。顶栏半透明底色上按白字覆盖率恢复透明度。
 		for _, label := range c.labels {
 			r := label.box.Intersect(c.Bounds())
 			for y := r.Min.Y; y < r.Max.Y; y++ {
 				for x := r.Min.X; x < r.Max.X; x++ {
-					dst[(y*w+x)*4+3] = 255
+					i := (y*w + x) * 4
+					a := int(src[i+3])
+					if a < 255 && label.ink == rgb(0xffffff) {
+						coverage := 0
+						for k := range 3 {
+							base := int(src[i+2-k])
+							coverage = max(coverage, (int(dst[i+k])-base)*255/(255-base))
+						}
+						dst[i+3] = byte(a + (255-a)*coverage/255)
+					} else {
+						dst[i+3] = 255
+					}
 				}
 			}
 		}

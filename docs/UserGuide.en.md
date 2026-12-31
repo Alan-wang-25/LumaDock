@@ -1,4 +1,4 @@
-# LumaDock 0.2.6 user guide
+# LumaDock 0.3.3 user guide
 
 [中文使用说明](https://github.com/Alan-wang-25/LumaDock/blob/main/docs/使用说明.md) · The Chinese guide is also available as `README.txt` in the ZIP.
 
@@ -13,6 +13,49 @@ The app uses Simplified Chinese. This guide includes the labels you'll see on sc
 3. If you're upgrading, quit the old version with **Ctrl + Alt + Shift + Q** and wait for it to exit. Your pins and appearance settings carry over. If you previously enabled taskbar auto-hide in LumaDock, read the taskbar section below before upgrading.
 4. Extract the ZIP. Double-click `LumaDock-x64.exe` or `LumaDock-arm64.exe`. You can run it as a standard user without WebView2. Icons load in batches as Windows supplies them.
 5. Once the dock appears, you can move or delete the extracted folder. The launcher runs a copy from `%LOCALAPPDATA%\LumaDock\LumaDock.exe`. Press **Win + R**, paste that path and press **Enter** to start it again.
+
+## Top status bar
+
+Right-click the dock and open **偏好设置 → 顶部状态栏** (Preferences → Top status bar). The bar defaults to **纯黑** (solid black). Select **磨砂** (frosted glass) for a translucent dark background. Blur depends on Windows transparency settings.
+
+| Mode | Behavior |
+| --- | --- |
+| 跟随任务栏 (Follow taskbar) | The default. The bar appears once LumaDock successfully hides the Windows taskbar with **持续隐藏系统任务栏**. Windows auto-hide alone does not trigger this mode. |
+| 始终显示 (Always show) | Keep the bar visible even with the Windows taskbar in place. |
+| 关闭 (Off) | Hide the bar and release its reserved space. Dock and taskbar settings stay unchanged. |
+
+On your primary display, maximized windows leave about 30 logical pixels for the top bar and a separate strip for the dock by default. A full-screen foreground app hides both. Leaving full screen restores the bar. If it fails to appear, select the desired mode again in Preferences. Quitting normally releases both reserved areas.
+
+| Click | Action |
+| --- | --- |
+| White Windows logo or 开始 (Start) at the far left | Open the Windows Start menu while the taskbar is hidden. Narrow displays show just the logo. |
+| Colored squares, app name or 窗口 (Windows) | Open the launcher, list the current app's windows or list all recognized windows. Pick a title to switch or restore. |
+| 显示 (Display), or right-click an empty part of the bar | Change the style, show or hide battery information, open Preferences, restore the Windows taskbar or quit. |
+| Input indicator | Request a keyboard layout for the foreground app. Some apps ignore requests. Use **Win + Space** if needed. The indicator may stay the same when you switch between English and Chinese within one input method. |
+| Bluetooth icon beside Wi-Fi | Check Bluetooth power and use the switch. Select **添加或管理蓝牙设备** (Add or manage Bluetooth devices) or right-click the icon to open Windows Bluetooth settings. |
+| Network, speaker or Control Center | Open Control Center. Right-click the network or speaker icon on the bar for Windows network or sound settings. |
+| Battery | Check charge, power source and remaining time when available, or open power settings. Systems without a detected battery omit this item. |
+| Date and time | Open the calendar. Use the arrow keys to change months, **Home** to return to this month and **Esc** to close the popup. |
+
+### Control Center
+
+Click the Control Center icon on the right of the top bar. The switches are on the right of the first three rows. Click a name on the left for details or settings.
+
+| Control | Action |
+| --- | --- |
+| Wi-Fi | Toggle the Wi-Fi radio, even when Ethernet is connected. Click **Wi-Fi** to choose a network in the Windows list. Right-click for Wi-Fi settings. |
+| 蓝牙 (Bluetooth) | Toggle Bluetooth. Click the name, then **添加或管理蓝牙设备** to connect or pair devices in Windows. Turning Bluetooth off disconnects Bluetooth mice, keyboards and headphones. |
+| 飞行模式 (Airplane mode) | Toggle Windows airplane mode. This can disconnect you. Windows may remember separate Wi-Fi and Bluetooth preferences for airplane mode. Each switch reflects its own system state. |
+| 声音输出 (Sound output) | Click the heading or device name and select a connected speaker, headset or display. A check mark identifies the default playback device. For more than six devices, use the scroll wheel, arrow keys or page buttons. Click the back arrow or press Backspace to return. |
+| Volume | Drag the slider to change the master volume or click the speaker to mute or unmute. Right-click the slider or select **声音设置** (Sound settings) below the device list for Windows settings. |
+
+Changing playback output leaves microphone settings and dedicated communications devices alone. Apps set to use a particular output may continue playing there. Connect a Bluetooth headset in Windows before selecting it as an output.
+
+Windows may ask for permission the first time you switch Wi-Fi or Bluetooth. LumaDock requests the current Wi-Fi name and signal only while Control Center is open. It does not probe internet access or save network names. Some Windows 11 versions require location permission. If the name is unavailable, you may see **已连接** (Connected). Windows handles passwords and Bluetooth pairing.
+
+Click the relevant name to open Windows settings if an adapter is missing, multiple adapters of the same kind are present or Windows restricts direct switching. The system interfaces for airplane mode and default audio output can vary by Windows version. Check Windows settings if LumaDock cannot confirm the change.
+
+To access third-party tray icons, press **Ctrl + Alt + Shift + T** to restore the Windows taskbar. The top bar only shows selected system indicators.
 
 ## If a window does not appear
 
@@ -64,7 +107,13 @@ The icon of a newly launched app bounces about once every 0.7 seconds. It settle
 
 An app opened from the desktop, Start menu or another program also appears in the dock. Unpinned apps get temporary positions even with suggestions turned off. Closing the last window removes the temporary entry.
 
-When the foreground window fills the primary work area, the dock and its background hide together, including the auto-hide handle. Restore the window, switch to a smaller one or show the desktop to bring the dock back. **Ctrl + Alt + Space** can open the launcher over a full-screen app.
+**Maximized windows** such as Word and WPS normally stop above the dock. Windows reserves a strip at the bottom of the primary display based on icon size and display scaling. Hover and launch animations keep the reserved height constant. If you previously enabled **自动隐藏 Dock**, turn it off in Preferences to keep the dock visible.
+
+**Full-screen apps** on the primary display hide both bars and disable edge activation. Leave full screen to restore the layout. **Ctrl + Alt + Space** can open the launcher over a full-screen app.
+
+**Focus mode** helps when an app has no full-screen option. Maximize the app, then press **Ctrl + Alt + Shift + F** or right-click the dock and choose **专注模式（收起上下栏）**. This hides both LumaDock bars and releases their reserved space across apps. The app's own title bar, toolbars and Windows taskbar settings stay unchanged. Repeat the shortcut or open the launcher to leave Focus mode. The mode resets on restart. Its menu item is unavailable if another app owns the shortcut.
+
+If Windows cannot reserve space or a maximized app ignores the work area and covers the dock, move the pointer to the bottom edge of the primary work area to reveal the dock. With the Windows taskbar visible at the bottom, aim just above it. Some custom or borderless windows may be hard to distinguish from full-screen apps.
 
 ## Preferences
 
@@ -75,10 +124,11 @@ Right-click the dock or tray icon and choose **偏好设置** (Preferences). You
 | Dock 最大长度 | Maximum dock width. The default is 92% of the primary work area. Use − or + for 50–96%, or **自适应** for automatic sizing. |
 | 图标大小 | Preferred icon size. LumaDock removes suggestions first, then shrinks icons if space is still tight. |
 | Dock 背景 | Select frosted glass, transparent, white, black or classic gray. |
+| 顶部状态栏 | Choose when to show the top status bar and select solid black or frosted glass. |
 | 自动补齐应用 | Fill spare space with suggested apps. Turning this off keeps running and minimized apps visible. |
 | 悬停放大 | Magnify nearby icons as you move the pointer. Pause over an icon to see its name, even with magnification off. |
 | 持续隐藏系统任务栏 | Keep Windows taskbars and the system tray hidden on all displays. See recovery steps below. |
-| 自动隐藏 Dock | Collapse LumaDock to a short handle when the pointer leaves. Move over the handle at the bottom center to bring it back. |
+| 自动隐藏 Dock | Release the dock's reserved space and collapse to a handle when the pointer leaves. Move to the bottom edge of the work area to reveal the dock, even when a maximized window hides the handle. |
 | 开机自启动 | Start LumaDock when the current Windows user signs in. |
 | 深色应用面板 | Use a dark theme for the launcher and preferences. |
 | 刷新应用 | Reload the list of installed apps. |

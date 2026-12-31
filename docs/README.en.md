@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) · **English** · [User guide](./UserGuide.en.md) · [中文使用说明](./使用说明.md)
 
-LumaDock is a native dock and app launcher for Windows 10 and 11. Press **Ctrl + Alt + Space** to search your apps, or right-click an icon to switch windows by title. The dock gets out of the way when a maximized or full-screen window fills your primary display.
+LumaDock is a native dock and app launcher for Windows 10 and 11. Press **Ctrl + Alt + Space** to search your apps, or right-click an icon to switch windows by title. By default, maximized windows leave room for the dock. Full-screen apps on the primary display hide it.
 
 [Download](https://github.com/Alan-wang-25/LumaDock/releases/latest) · [Hover animation](./hover-preview.mp4) · [Launch animation](./launch-preview.mp4) · [Report a problem](https://github.com/Alan-wang-25/LumaDock/issues)
 
@@ -33,13 +33,23 @@ Windows may show an unknown publisher warning because the binaries are unsigned.
 
 Apps opened from the desktop or Start menu also appear in the dock. If you minimize three browser windows, the browser keeps its dot and gets one yellow-dot icon to the right of the Recycle Bin. Right-click that icon to pick a window by title.
 
+## Top status bar
+
+When LumaDock hides the Windows taskbar, click **开始** (Start) on the left of the top bar to open the Windows Start menu. The colored squares open LumaDock's launcher. Click **窗口** (Windows) to switch between open windows. Maximized windows leave space for the bar. Full-screen apps hide both the bar and the dock.
+
+The right side shows the input language, Bluetooth, network, volume, battery and clock. Click the network, speaker or Control Center icon to toggle **Wi-Fi, Bluetooth and airplane mode**, select the default sound output or adjust volume. Click the Wi-Fi name to choose a network in Windows. Click the clock for a calendar.
+
+Open **偏好设置 → 顶部状态栏** (Preferences → Top status bar) to choose when the bar appears and switch between black and frosted glass. See the [top bar guide](./UserGuide.en.md#top-status-bar) for details.
+
+![Top bar and Control Center preview with sample data and simulated fonts](./topbar-preview.png)
+
 ## Customize your desktop
 
 Right-click any dock icon and open **偏好设置 → Dock 背景** (Preferences → Dock background). Choose **Frosted glass, Transparent, White, Black or Classic gray**. Your choice takes effect immediately and is saved automatically. Transparent hides the background, border and dividers. Classic gray keeps the look of the previous version with blur turned off.
 
 ![Five dock backgrounds on the same wallpaper](./dock-backgrounds.png)
 
-Preferences also lets you adjust icon size, maximum width, hover magnification and auto-hide.
+Preferences also lets you adjust icon size, maximum width, hover magnification and auto-hide. Press **Ctrl + Alt + Shift + F** to toggle Focus mode and temporarily reclaim the space used by both bars.
 
 - **Suggestions** use taskbar shortcuts and installed apps. Open the launcher and press **F5** after installing a new app.
 - **Start at sign-in** is optional. Enable **开机自启动** to launch LumaDock when you sign in to Windows.
